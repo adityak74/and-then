@@ -22,7 +22,7 @@ enum SyncPath {
   static func isSyncable(_ path: String) -> Bool {
     let p = path.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
     guard p.count >= 2, p.allSatisfy(Files.isID), p[0].lowercased() != "readable" else { return false }
-    if p.count == 2 { return ["draft.md", "draft.fountain", "notes.json", "project.json"].contains(p[1]) }
+    if p.count == 2 { return ["draft.md", "draft.fountain", "notes.json", "story.json", "project.json"].contains(p[1]) }
     return p.count == 3 && p[1] == "panels" && (p[2] == "panels.json" || images.contains((p[2] as NSString).pathExtension.lowercased()))
   }
   /// Everything under `root` that travels. Never follows links or looks deeper than a project goes.
@@ -35,7 +35,7 @@ enum SyncPath {
   /// Drafts first and project.json last, so a half-finished sync never shows a title without its text.
   static func order(_ path: String) -> (String, Int, String) {
     let file = path.split(separator: "/").last!
-    let rank = file.hasPrefix("draft.") ? 0 : file == "panels.json" ? 2 : file == "notes.json" ? 3 : file == "project.json" ? 4 : 1
+    let rank = file.hasPrefix("draft.") ? 0 : file == "panels.json" ? 2 : file == "notes.json" || file == "story.json" ? 3 : file == "project.json" ? 4 : 1
     return (String(path.split(separator: "/")[0]), rank, path)
   }
   /// The key two spellings share on a disk that ignores case.
@@ -50,6 +50,7 @@ public final class SyncEngine: @unchecked Sendable {
     var files: [String: Entry] = [:]
     var projects: [String: Data] = [:]                         // last synced project.json, for merging field by field
     var readable: [String: String] = [:]
+    var stories: [String: [String: String]]?                   // what the writer had decided about each story when it was last synced
   }
   private let store: DiskStore, remote: RemoteStore, stateFile: URL
   private let lock = NSLock()
@@ -115,6 +116,7 @@ public final class SyncEngine: @unchecked Sendable {
       let hash = Files.hash(data)
       state.files[path] = .init(hash: hash, version: version ?? hash)
       if path.hasSuffix("/project.json") { state.projects[id] = data }
+      if path.hasSuffix("/story.json"), let m = StoryMemory.read(data)?.memory { state.stories = (state.stories ?? [:]).merging([id: m.decisions]) { $1 } }
     }
     func push(_ data: Data) async throws { try await remote.write(path, data); settled(data, version: nil); report.pushed += 1 }
     func pull(_ data: Data, version: String?) throws -> Bool {
@@ -167,7 +169,7 @@ public final class SyncEngine: @unchecked Sendable {
       try await push(mine!)
       return copy
     }
-    let merged = Self.merge(path, mine: mine!, theirs: data, base: state.projects[id])
+    let merged = Self.merge(path, mine: mine!, theirs: data, base: state.projects[id], decided: state.stories?[id])
     if merged.lost {
       let copy = "\(id)/conflicts/\(Files.hash(data).prefix(8))-\(path.split(separator: "/").last!)"
       try Files.write(data, to: Files.resolve(copy, in: store.library), staging: store.staging)
@@ -195,11 +197,16 @@ public final class SyncEngine: @unchecked Sendable {
   static func isSound(_ path: String, _ data: Data) -> Bool {
     guard path.hasSuffix(".json") else { return true }
     let json = try? JSONSerialization.jsonObject(with: data)
-    return path.hasSuffix("/project.json") ? json is [String: Any] : json is [Any]
+    return path.hasSuffix("/project.json") || path.hasSuffix("/story.json") ? json is [String: Any] : json is [Any]
   }
 
   /// Metadata, notes and panels changed on both sides. Ours wins where the same thing changed twice; `lost` says something of theirs was dropped.
-  private static func merge(_ path: String, mine: Data, theirs: Data, base: Data?) -> (data: Data, lost: Bool) {
+  private static func merge(_ path: String, mine: Data, theirs: Data, base: Data?, decided: [String: String]?) -> (data: Data, lost: Bool) {
+    if path.hasSuffix("/story.json") {
+      guard let a = StoryMemory.read(mine), let b = StoryMemory.read(theirs) else { return (mine, true) }
+      let both = StoryMemory.combine(mine: a.memory, theirs: b.memory, base: decided)
+      return ((try? Files.json(both.memory)) ?? mine, both.lost || a.damaged || b.damaged)
+    }
     func object(_ d: Data?) -> Any? { d.flatMap { try? JSONSerialization.jsonObject(with: $0) } }
     func same(_ a: Any?, _ b: Any?) -> Bool { (a as? NSObject) == (b as? NSObject) }
     func data(_ o: Any) -> Data { (try? JSONSerialization.data(withJSONObject: o, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])) ?? mine }
