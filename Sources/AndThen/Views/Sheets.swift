@@ -130,7 +130,7 @@ struct ReelView: View {
   private func save(_ u: URL) {
     let p = NSSavePanel(); p.nameFieldStringValue = u.lastPathComponent; p.allowedContentTypes = [.mpeg4Movie]
     guard let w = model.window?.attachedSheet ?? model.window else { return }
-    p.beginSheetModal(for: w) { r in guard r == .OK, let to = p.url else { return }; do { try? FileManager.default.removeItem(at: to); try FileManager.default.copyItem(at: u, to: to) } catch { model.say(model.plain(error)) } }
+    p.beginSheetModal(for: w) { r in guard r == .OK, let to = p.url, to.standardizedFileURL != u.standardizedFileURL else { return }; do { try Data(contentsOf: u, options: .mappedIfSafe).write(to: to, options: .atomic) } catch { model.say(model.plain(error)) } }
   }
   private struct Player: NSViewRepresentable {
     let url: URL

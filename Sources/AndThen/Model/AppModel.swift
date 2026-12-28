@@ -323,12 +323,16 @@ struct Presence: Equatable { var name: String; var doing: String; var at = Date(
   func save() {
     saveDue = false; timers["save"]?.cancel(); timers["save"] = nil
     guard let id = project?.id, edits != savedEdits else { return }
-    let text = String(editor.text), n = edits, store = self.store, before = lastDisk, watch = syncing || prefs.sync != .off
+    let text = String(editor.text), n = edits, store = self.store, before = lastDisk, watch = syncing || prefs.sync != .off, p = project!
     lastDisk = text
     saver.async { [weak self] in
       let failure: Error? = { do {
-        // A sync may have brought words from another Mac a moment ago: keep them in the history before writing over them.
-        if watch, let before, let disk = try? store.text(of: id), disk != before { try? store.takeSnapshot(of: id, reason: "From another Mac") }
+        // A sync brought words from another Mac while the writer was typing here: they get a piece of their own before this is written.
+        if watch, let before, let disk = try? store.text(of: id), disk != before, disk != text {
+          try store.takeSnapshot(of: id, reason: "From another Mac")
+          _ = try store.create(title: p.title + " (from another device)", kind: p.kind, text: disk)
+          DispatchQueue.main.async { MainActor.assumeIsolated { self?.saidTwice(1); self?.refreshLater() } }
+        }
         try store.saveText(text, for: id); return nil } catch { return error } }()
       DispatchQueue.main.async { MainActor.assumeIsolated { self?.wrote(id, n, failure) } }
     }
@@ -336,6 +340,7 @@ struct Presence: Equatable { var name: String; var doing: String; var at = Date(
   private func wrote(_ id: String, _ n: Int, _ failure: Error?) {
     guard project?.id == id else { return }
     if let failure {
+      lastDisk = nil                                                // what is on disk is not known until a write succeeds
       say("Your words are still here, but they could not be saved. \(plain(failure)) Trying again.", key: "save", lasting: true)
       after("save", 2) { [weak self] in self?.save() }
     } else { savedEdits = max(savedEdits, n); saved = Date(); notices.removeAll { $0.text.hasPrefix("Your words are still here") } }
@@ -417,7 +422,7 @@ struct Presence: Equatable { var name: String; var doing: String; var at = Date(
 
   func say(_ text: String, action: String? = nil, key: String? = nil, lasting: Bool = false, _ run: (() -> Void)? = nil) {
     let n = Notice(text: text, action: action, run: run, lasting: lasting)
-    withAnimation(Motion.quick) { notices.removeAll { key != nil && $0.text == text }; notices.append(n); if notices.count > 3 { notices.removeFirst() } }
+    withAnimation(Motion.quick) { notices.removeAll { $0.text == text }; notices.append(n); if notices.count > 3 { notices.removeFirst() } }
     if !lasting { Task { try? await Task.sleep(nanoseconds: 8_000_000_000); withAnimation(Motion.quick) { self.notices.removeAll { $0.id == n.id } } } }
     NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested, userInfo: [.announcement: text, .priority: NSAccessibilityPriorityLevel.medium.rawValue])
   }

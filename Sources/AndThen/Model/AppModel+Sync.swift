@@ -35,7 +35,7 @@ extension AppModel {
         let report = try await engine.sync()
         syncing = false; syncError = nil; prefs.lastSync = Date()
         pulled(report.pulled)
-        if !report.conflicts.isEmpty { say(report.conflicts.count == 1 ? "Something changed on two Macs at once. Both versions are in your library." : "\(report.conflicts.count) things changed on two Macs at once. Both versions of each are in your library.", lasting: true) }
+        if !report.conflicts.isEmpty { saidTwice(report.conflicts.count) }
         else if asked { say("Saved and synced.") }
       } catch {
         syncing = false; syncError = plain(error)
@@ -43,6 +43,9 @@ extension AppModel {
       }
     }
   }
+  func saidTwice(_ n: Int) { say(n == 1 ? "Something changed on two Macs at once. Both versions are in your library." : "\(n) things changed on two Macs at once. Both versions of each are in your library.", lasting: true) }
+  func refreshLater() { after("sync", 5) { [weak self] in self?.sync(asked: false) } }
+
   /// Brings changes from elsewhere onto the page, unless the writer has words that are not on disk yet.
   private func pulled(_ ids: [String]) {
     guard !ids.isEmpty else { return }
