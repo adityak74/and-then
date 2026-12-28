@@ -13,7 +13,7 @@ let package = Package(
     .executableTarget(name: "andthen-mcp", dependencies: ["ATCore", "ATBridge"]),
     .testTarget(name: "ATCoreTests", dependencies: ["ATCore"]),
     .testTarget(name: "ATStoreTests", dependencies: ["ATStore"]),
-    .testTarget(name: "ATStudioTests", dependencies: ["ATStudio"]),
+    .testTarget(name: "ATStudioTests", dependencies: ["ATStudio"], exclude: ["Fixtures"]),
     .testTarget(name: "ATBridgeTests", dependencies: ["ATBridge"]),
   ]
 )
