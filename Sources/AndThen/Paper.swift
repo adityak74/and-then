@@ -9,7 +9,7 @@ enum Paper: String, CaseIterable, Identifiable {
   case office, exercisebook, bluescreen, typewriter, onebit
   var id: String { rawValue }
   /// Pages offered in the picker, the View menu and Settings.
-  static let offered: [Paper] = ProcessInfo.processInfo.environment["ANDTHEN_ALL_PAGES"] != nil ? allCases : [.office, .exercisebook, .bluescreen, .typewriter]
+  static let offered = allCases
 
   var label: String {
     switch self {
