@@ -92,10 +92,12 @@ public struct Note: Codable, Identifiable, Equatable, Sendable {
   public var replacement: String?  // proposals only
   public var status: Status
   public var created: Date
+  public var to: String?           // the agent the writer is asking; nil for everyone
+  public var replyTo: String?      // the note this one answers
   public init(id: String = UUID().uuidString.lowercased(), author: String, kind: Kind, quote: String, text: String,
-              replacement: String? = nil, status: Status = .open, created: Date = Date()) {
+              replacement: String? = nil, status: Status = .open, created: Date = Date(), to: String? = nil, replyTo: String? = nil) {
     self.id = id; self.author = author; self.kind = kind; self.quote = quote; self.text = text
-    self.replacement = replacement; self.status = status; self.created = created
+    self.replacement = replacement; self.status = status; self.created = created; self.to = to; self.replyTo = replyTo
   }
 }
 

@@ -88,3 +88,12 @@ cat >> "$HOME/reels.log"      # {"event":"reel.ready","payload":{...}}
 Events: `project.opened` `text.settled` `panel.drawn` `panel.failed` `lens.opened` `lens.result` `note.added` `note.resolved` `reel.ready`.
 
 The file must be a regular file (not a link), belong to you, be executable (`chmod +x`), start with a `#!` line if it is a script, and not be writable by others. It is stopped after 30 seconds. Its output is discarded.
+
+## Being asked by the writer
+The writer can ask you something from inside the app (Command-K, then your name). Keep one `wait_for_event` open to be offered as a choice:
+
+1. `wait_for_event {"names": ["writer.asked"], "cursor": <last>}`
+2. Read the payload: `note_id`, `to`, `text`, `quote`. Ignore it if `to` is another agent's name.
+3. `read_draft` if you need more, then `reply_to_note {"note_id": ..., "text": ...}`. New wording goes in `propose_edit` as well.
+
+None of this needs screen control.

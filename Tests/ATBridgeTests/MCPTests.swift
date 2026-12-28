@@ -26,9 +26,9 @@ import ATCore
     #expect(result(t.ask(2, "ping")).isEmpty)
 
     let tools = result(t.ask(3, "tools/list"))["tools"] as? [[String: Any]] ?? []
-    #expect(tools.count == 17)
+    #expect(tools.count == 19)
     let reading = tools.filter { ($0["annotations"] as? [String: Any])?["readOnlyHint"] as? Bool == true }.compactMap { $0["name"] as? String }
-    #expect(Set(reading) == ["get_state", "list_projects", "read_draft", "list_notes", "list_panels", "look_at_app", "wait_for_event"])
+    #expect(Set(reading) == ["get_state", "list_projects", "read_draft", "list_notes", "list_panels", "look_at_app", "wait_for_event", "look_up_word"])
 
     #expect(text(t.ask(4, "tools/call", ["name": "get_state"])).contains("Mara"))
     #expect(h.host.calls.last?.agent == "Claude Code")
@@ -96,7 +96,7 @@ import ATCore
 
   @Test func saysWhatToDoWhenTheAppIsClosed() throws {
     let h = try Home(start: false), t = try Tool(h.url)
-    #expect((result(t.ask(1, "tools/list"))["tools"] as? [Any])?.count == 17)
+    #expect((result(t.ask(1, "tools/list"))["tools"] as? [Any])?.count == 19)
     let r = t.ask(2, "tools/call", ["name": "get_state"])
     #expect(result(r)["isError"] as? Bool == true && text(r).contains("Open And Then"))
     _ = t.finish()
@@ -133,6 +133,29 @@ import ATCore
     #expect(["1", "2"] == [e.read(), e.read()].compactMap { ($0?["payload"] as? [String: String])?["id"] })
     h.server.stop()
     #expect(e.finish().code == 1)
+  }
+
+  @Test func theWriterAsksAndTheAgentAnswers() async throws {
+    let h = try Home()
+    #expect(h.server.listeningAgents.isEmpty)
+    let t = try Tool(h.url, ["call", "wait_for_event", #"{"names":["writer.asked"],"timeout_seconds":20}"#], env: ["ANDTHEN_AGENT": "Muse"])
+    #expect(await eventually { h.server.listeningAgents == ["Muse"] })
+    h.server.emit(AgentEvent(.textSettled))
+    h.server.emit(AgentEvent(.writerAsked, ["note_id": "q1", "to": "Muse", "text": "Too slow?", "quote": "The kettle clicked."]))
+    let r = t.finish()
+    #expect(r.code == 0 && r.out.contains("q1") && r.out.contains("Too slow?"))
+    #expect(h.server.listeningAgents == ["Muse"])            // still there while it thinks
+    #expect(try Tool(h.url, ["call", "reply_to_note", #"{"note_id":"q1","text":"No. Let it boil."}"#], env: ["ANDTHEN_AGENT": "Muse"]).finish().code == 0)
+    #expect(h.host.calls.last?.method == "reply_to_note" && h.host.calls.last?.agent == "Muse" && h.host.calls.last?.params["note_id"] as? String == "q1")
+  }
+  @Test func onlyAgentsThatHearQuestionsAreOffered() async throws {
+    let h = try Home()
+    let t = try Tool(h.url, ["call", "wait_for_event", #"{"names":["panel.drawn"],"timeout_seconds":1}"#], env: ["ANDTHEN_AGENT": "Deaf"])
+    _ = t.finish()
+    #expect(h.server.listeningAgents.isEmpty)
+    let l = Listeners(grace: 0.05); l.arrive("A"); #expect(l.names == ["A"]); l.leave("A", gone: false)
+    try await Task.sleep(nanoseconds: 100_000_000); #expect(l.names.isEmpty)
+    l.arrive("B"); l.leave("B", gone: true); #expect(l.names.isEmpty)
   }
 
   @Test func checksArguments() throws {
