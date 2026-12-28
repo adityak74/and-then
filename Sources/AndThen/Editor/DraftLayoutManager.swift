@@ -9,6 +9,8 @@ final class DraftLayoutManager: NSLayoutManager, NSLayoutManagerDelegate {
   /// Characters to keep at full strength in focus mode; everything else is dimmed.
   var focus: NSRange?
   var onLaidOut: (() -> Void)?
+  /// The characters the running edit really changed. The text view puts the caret after this range, so it must not be the wider one that was only restyled.
+  var typed: NSRange?
   private var dim = false
 
   override init() { super.init(); delegate = self; allowsNonContiguousLayout = false; backgroundLayoutEnabled = true; usesFontLeading = false }
@@ -25,6 +27,11 @@ final class DraftLayoutManager: NSLayoutManager, NSLayoutManagerDelegate {
     var a = r, b = u
     a.size.height = line; b.size.height = line
     super.setExtraLineFragmentRect(a, usedRect: b, textContainer: textContainer)
+  }
+
+  override func processEditing(for s: NSTextStorage, edited mask: NSTextStorageEditActions, range: NSRange, changeInLength delta: Int, invalidatedRange: NSRange) {
+    super.processEditing(for: s, edited: mask, range: typed ?? range, changeInLength: delta, invalidatedRange: NSUnionRange(invalidatedRange, range))
+    typed = nil
   }
 
   override func drawGlyphs(forGlyphRange r: NSRange, at origin: NSPoint) {

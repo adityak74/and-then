@@ -225,10 +225,12 @@ import SwiftUI
 
   func textStorage(_ s: NSTextStorage, willProcessEditing mask: NSTextStorageEditActions, range: NSRange, changeInLength delta: Int) {
     guard mask.contains(.editedCharacters), !loading else { return }
+    layout.typed = range                 // styling widens the edited range to whole paragraphs, so the words really changed are remembered first
     styler.style(s, styler.reach(range, in: s.mutableString))
   }
   func textStorage(_ s: NSTextStorage, didProcessEditing mask: NSTextStorageEditActions, range: NSRange, changeInLength delta: Int) {
     guard mask.contains(.editedCharacters), !loading else { return }
+    let range = layout.typed ?? range
     let old = range.length - delta
     view.marks = view.marks.compactMap { m in
       guard let r = EditorController.shift(m.range, at: range.location, old: old, new: range.length) else { return nil }
