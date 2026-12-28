@@ -18,6 +18,8 @@ mkdir -p "$new/Contents/MacOS" "$new/Contents/Resources" dist
 cp "$bin/AndThen" "$bin/andthen-mcp" "$new/Contents/MacOS/"
 swift scripts/icon.swift "$work/AppIcon.iconset"
 iconutil -c icns "$work/AppIcon.iconset" -o "$new/Contents/Resources/AppIcon.icns"
+# Handwriting for Exercise Book. SIL OFL: the licence files must ship with the fonts.
+cp -R Resources/Fonts "$new/Contents/Resources/Fonts"
 print -n 'APPL????' > "$new/Contents/PkgInfo"
 
 # Apple has no "writing" App Store category; productivity is where writing apps are listed.
@@ -38,6 +40,7 @@ cat > "$new/Contents/Info.plist" <<PLIST
   <key>CFBundleVersion</key><string>$version</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>LSApplicationCategoryType</key><string>public.app-category.productivity</string>
+  <key>ATSApplicationFontsPath</key><string>Fonts</string>
   <key>NSPrincipalClass</key><string>NSApplication</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>CFBundleURLTypes</key>
