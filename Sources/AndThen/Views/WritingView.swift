@@ -52,7 +52,7 @@ private struct TopFade: View {
   @Environment(Palette.self) private var palette
   var height: CGFloat = 88
   var body: some View {
-    LinearGradient(stops: [.init(color: palette.c.room.color, location: 1 - 39 / height), .init(color: palette.c.room.color.opacity(0), location: 1)], startPoint: .top, endPoint: .bottom)
+    LinearGradient(stops: [.init(color: palette.c.room.color, location: 1 - (palette.paper == .bluescreen ? 12 : 39) / height), .init(color: palette.c.room.color.opacity(0), location: 1)], startPoint: .top, endPoint: .bottom)
       .frame(height: height).allowsHitTesting(false)
   }
 }
@@ -86,7 +86,7 @@ private struct BottomFade: View {
   @Environment(AppModel.self) private var model
   @Environment(Palette.self) private var palette
   var body: some View {
-    LinearGradient(stops: [.init(color: palette.c.room.color.opacity(0), location: 0), .init(color: palette.c.room.color, location: palette.paper.hasStatusLine ? 0.68 : 0.9)], startPoint: .top, endPoint: .bottom)
+    LinearGradient(stops: [.init(color: palette.c.room.color.opacity(0), location: palette.paper == .bluescreen ? 0.56 : 0), .init(color: palette.c.room.color, location: palette.paper.hasStatusLine ? 0.68 : 0.9)], startPoint: .top, endPoint: .bottom)
       .frame(height: palette.paper.hasStatusLine ? 112 : 64).opacity(palette.paper == .typewriter ? 0 : 1).allowsHitTesting(false)
   }
 }
