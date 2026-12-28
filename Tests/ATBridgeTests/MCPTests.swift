@@ -26,9 +26,9 @@ import ATCore
     #expect(result(t.ask(2, "ping")).isEmpty)
 
     let tools = result(t.ask(3, "tools/list"))["tools"] as? [[String: Any]] ?? []
-    #expect(tools.count == 19)
+    #expect(tools.count == 21)
     let reading = tools.filter { ($0["annotations"] as? [String: Any])?["readOnlyHint"] as? Bool == true }.compactMap { $0["name"] as? String }
-    #expect(Set(reading) == ["get_state", "list_projects", "read_draft", "list_notes", "list_panels", "look_at_app", "wait_for_event", "look_up_word"])
+    #expect(Set(reading) == ["get_state", "list_projects", "read_draft", "list_notes", "list_panels", "get_story", "look_at_app", "wait_for_event", "look_up_word"])
 
     #expect(text(t.ask(4, "tools/call", ["name": "get_state"])).contains("Mara"))
     #expect(h.host.calls.last?.agent == "Claude Code")
@@ -96,7 +96,7 @@ import ATCore
 
   @Test func saysWhatToDoWhenTheAppIsClosed() throws {
     let h = try Home(start: false), t = try Tool(h.url)
-    #expect((result(t.ask(1, "tools/list"))["tools"] as? [Any])?.count == 19)
+    #expect((result(t.ask(1, "tools/list"))["tools"] as? [Any])?.count == 21)
     let r = t.ask(2, "tools/call", ["name": "get_state"])
     #expect(result(r)["isError"] as? Bool == true && text(r).contains("Open And Then"))
     _ = t.finish()
@@ -168,6 +168,10 @@ import ATCore
     }
     let relative = try check("set_panel_art", ["beat": 0, "alt": "x", "mood": "#aabbcc", "image_path": "./"])["image_path"] as? String
     #expect(relative?.hasPrefix("/") == true)
+    #expect(try check("suggest_for_story", ["text": "She may be lying.", "standing": "inferred"]).count == 2)
+    for bad: [String: Any] in [["text": "x", "standing": "established"], ["text": "x"], ["standing": "open"], ["text": "x", "standing": "open", "confirm": true]] {
+      #expect(throws: ATError.self) { try check("suggest_for_story", bad) }
+    }
     for t in AgentTools.all { #expect(JSONSerialization.isValidJSONObject(t.definition)) }
   }
 

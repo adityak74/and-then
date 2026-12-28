@@ -39,6 +39,11 @@ public final class Studio: StudioServing {
   }
   private struct Unusable: Error { var why: String; init(_ w: String) { why = w } }
 
+  /// One question from another module, answered as a JSON object that fits `schema`. Nothing in the answer has been checked.
+  public func answer(system: String, prompt: String, schema: String, timeout: TimeInterval) async throws -> Data {
+    try await ModelClient(settings: settings()).ask(system: system, prompt: prompt, schema: schema, timeout: timeout).json
+  }
+
   public func status() async -> (ready: Bool, message: String) {
     let s = settings(), client = ModelClient(settings: s)
     if s.provider == .custom {
