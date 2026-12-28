@@ -44,7 +44,8 @@ extension AppModel {
     if start { prefs.chosenPaper = true; refreshPieces(); withAnimation(Motion.room) { screen = project == nil ? .drawer : .writing } }
   }
   func showBeginningAgain() {
-    leave(); showing = nil; needs = nil; unwhisper()
+    guard leave() else { return }
+    showing = nil; needs = nil; unwhisper()
     prefs.step = .page
     withAnimation(Motion.room) { screen = .firstRun }
     window?.title = "And Then"

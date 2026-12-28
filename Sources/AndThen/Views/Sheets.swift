@@ -1,5 +1,6 @@
 import AVKit
 import ATCore
+import ATStore
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -52,6 +53,30 @@ struct PageChooser: View {
     let p = at ?? .office
     if first { model.beginWriting(on: p) } else { model.showing = nil; model.choose(p) }
   }
+}
+
+/// Everything moved to the trash, each with a way back.
+struct TrashView: View {
+  @Environment(AppModel.self) private var model
+  @State private var all: [TrashedPiece] = []
+  var body: some View {
+    VStack(spacing: 0) {
+      List(all) { t in
+        HStack(spacing: 12) {
+          VStack(alignment: .leading, spacing: 2) {
+            Text(t.project.title).font(.headline).lineLimit(1)
+            Text("\(Say.words(t.words)), moved here \(t.date.formatted(date: .abbreviated, time: .shortened))").font(.subheadline).foregroundStyle(.secondary)
+          }.accessibilityElement(children: .combine)
+          Spacer()
+          Button("Put Back") { model.putBack(t.entry); load() }.accessibilityLabel("Put back \(t.project.title)").accessibilityIdentifier("trash.back.\(t.entry)")
+        }.padding(.vertical, 5)
+      }.overlay { if all.isEmpty { ContentUnavailableView("The Trash Is Empty", systemImage: "trash") } }
+      Divider()
+      HStack { Text("And Then never empties the trash.").font(.callout).foregroundStyle(.secondary); Spacer(); Button("Done") { model.showing = nil }.keyboardShortcut(.defaultAction).accessibilityIdentifier("trash.done") }.padding(16)
+    }.frame(width: 520, height: 400).onAppear(perform: load)
+      .background { Button("") { model.showing = nil }.keyboardShortcut(.cancelAction).opacity(0).accessibilityHidden(true) }
+  }
+  private func load() { all = model.store.trashed() }
 }
 
 struct HistoryView: View {

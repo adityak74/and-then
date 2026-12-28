@@ -12,6 +12,8 @@ struct Piece: Identifiable, Equatable {
   var panelCount: Int
   var reels: [(index: Int, title: String)]   // chapters that have panels
   var id: String { project.id }
+  /// Its row in the drawer. A row that only moved to the other list would keep its old words and menu, so there it is a new one.
+  var place: String { (project.finished ? "finished/" : "open/") + id }
   static func == (a: Piece, b: Piece) -> Bool { a.project == b.project && a.next == b.next && a.lastLine == b.lastLine && a.words == b.words && a.panels == b.panels && a.panelCount == b.panelCount }
 }
 

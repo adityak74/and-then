@@ -133,6 +133,18 @@ final class FakeRemote: RemoteStore, @unchecked Sendable {
     #expect(get(temp["Cloud/\(p.id)/draft.md"]) == "x")
   }
 
+  @Test func puttingBackBringsWhatHappenedMeanwhile() async throws {
+    let a = device("A", cloud), b = device("B", cloud), p = try a.store.create(title: "K", kind: .story, text: "one")
+    _ = try await a.engine.sync(); _ = try await b.engine.sync()
+    try a.store.saveText("one, and words nobody else has", for: p.id); try a.store.trash(p.id)
+    try b.store.saveText("one two", for: p.id); _ = try await b.engine.sync()
+    let quiet = try await a.engine.sync(); #expect(quiet.pulled.isEmpty && quiet.pushed == 0)
+    #expect(try b.store.projects().count == 1)
+    try a.store.putBack(a.store.trashed()[0].entry)
+    _ = try await a.engine.sync(); _ = try await b.engine.sync()
+    for d in [a, b] { #expect(try Set(d.store.projects().map { try d.store.text(of: $0.id) }) == ["one, and words nobody else has", "one two"]) }
+  }
+
   @Test func kindChangeTravels() async throws {
     let a = device("A", cloud), b = device("B", cloud)
     var p = try a.store.create(title: "K", kind: .story, text: "x")

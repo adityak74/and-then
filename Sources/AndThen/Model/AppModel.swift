@@ -29,8 +29,8 @@ struct Notice: Identifiable, Equatable {
   static func == (a: Notice, b: Notice) -> Bool { a.id == b.id }
 }
 enum AskFor: Equatable { case question, note }
-enum Panelled: Identifiable { case history(Project), styles(Beat), reel, pages
-  var id: String { switch self { case .history: return "history"; case .styles: return "styles"; case .reel: return "reel"; case .pages: return "pages" } }
+enum Panelled: Identifiable { case history(Project), styles(Beat), reel, pages, trash
+  var id: String { switch self { case .history: return "history"; case .styles: return "styles"; case .reel: return "reel"; case .pages: return "pages"; case .trash: return "trash" } }
 }
 struct DrawJob: Identifiable { var id = UUID(); var range: NSRange; var text: String; var style: PanelStyle }
 struct StyleTry: Identifiable { var id: PanelStyle { style }; var style: PanelStyle; var panel: Panel?; var error: String? }
@@ -46,7 +46,7 @@ struct Presence: Equatable { var name: String; var doing: String; var at = Date(
   let strip = StripModel()
   let art = ArtCache()
   let controls = ControlRegistry()
-  @ObservationIgnored let store: DraftStore
+  @ObservationIgnored let store: DiskStore
   @ObservationIgnored let studio: StudioServing
   @ObservationIgnored let hooks = HookRunner()
   @ObservationIgnored let guardian = CrashGuard()
@@ -107,6 +107,12 @@ struct Presence: Equatable { var name: String; var doing: String; var at = Date(
   @ObservationIgnored var savedEdits = 0
   @ObservationIgnored var saveDue = false
   @ObservationIgnored var lastDisk: String?
+  /// Words the last save could not put on disk. Written on the save queue, read after waiting for it.
+  @ObservationIgnored let stuck = Stuck()
+  @ObservationIgnored private var listing = false
+  @ObservationIgnored private var listAgain = false
+  /// How many pieces wait in the trash.
+  var trashedCount = 0
   @ObservationIgnored var lastKey = Date.distantPast
   @ObservationIgnored let saver = DispatchQueue(label: "andthen.save", qos: .userInitiated)
   @ObservationIgnored var timers: [String: Task<Void, Never>] = [:]
@@ -118,8 +124,8 @@ struct Presence: Equatable { var name: String; var doing: String; var at = Date(
   @ObservationIgnored var refused: Set<Int> = []
   @ObservationIgnored let sounds = Sounds()
 
-  init() {
-    prefs = Prefs(); palette = Palette(paper: .office); store = DiskStore()
+  init(library: URL = ATPaths.library) {
+    prefs = Prefs(); palette = Palette(paper: .office); store = DiskStore(library: library)
     let box = prefs.modelBox
     studio = Studio(settings: { box.get() })
     editor = EditorController(paper: prefs.paper, scale: prefs.textScale, face: prefs.face)
@@ -182,7 +188,7 @@ struct Presence: Equatable { var name: String; var doing: String; var at = Date(
 
   func open(_ id: String, caret: Int? = nil) {
     if project?.id == id, screen == .writing { focusText(); return }
-    leave()
+    guard leave() else { return }
     do {
       guard let p = try store.projects().first(where: { $0.id == id }) else { throw ATError("That piece is not in the library any more.") }
       let t = try store.text(of: id)
@@ -202,20 +208,34 @@ struct Presence: Equatable { var name: String; var doing: String; var at = Date(
     } catch { say(plain(error)) }
   }
   func focusText() { if screen == .writing, asking == nil { window?.makeFirstResponder(editor.view) } }
-  /// Puts the open piece away. Its words are on disk before anything else happens.
-  func leave() {
-    guard project != nil else { return }
-    stir(); flush(); rememberPlace()
+  /// Puts the open piece away. Its words are on disk before anything else happens; if they cannot be, it stays open and this is false.
+  @discardableResult func leave() -> Bool {
+    guard project != nil else { return true }
+    stir(); flush()
+    guard rescue() else { return false }
+    rememberPlace()
     triesTask?.cancel(); tries = []; if reel == nil { showing = nil }
     closeCard(); lensTask?.cancel(); word = nil; leaving = nil; needs = nil; foot = nil; greeting = nil; edits = 0; savedEdits = 0; askedAt = -1; asking = nil; openNote = nil; pointers = []
     for t in ["study", "quiet", "settled", "pause", "longPause", "whisper", "eyes", "eyesEnd", "word"] { timers[t]?.cancel(); timers[t] = nil }
     drawTask?.cancel(); queue = nil; jobs = []
     endStory(); project = nil
     strip.set([])
+    return true
+  }
+  /// When the open piece cannot be saved in its place (its folder is gone, say), the words become a piece of their own. False when even that fails.
+  func rescue() -> Bool {
+    guard let words = stuck.words, let p = project else { return true }
+    if words.allSatisfy(\.isWhitespace) { stuck.words = nil; return true }
+    do {
+      let new = try store.create(title: p.title, kind: p.kind, text: words)
+      stuck.words = nil; notices.removeAll { $0.text.hasPrefix("Your words are still here") }
+      say("“\(new.title)” could not be saved where it was, so your words are now in a new piece with the same name.", lasting: true)
+      return true
+    } catch { say("Your words are still here, but they could not be saved. \(plain(error))", key: "save", lasting: true); return false }
   }
   func showDrawer() {
     guard screen != .firstRun else { return }
-    leave()
+    guard leave() else { return }
     if focusMode { setFocus(false) }
     refreshPieces()
     withAnimation(Motion.room) { screen = .drawer }
@@ -227,7 +247,7 @@ struct Presence: Equatable { var name: String; var doing: String; var at = Date(
     do { open(try store.create(title: kind.untitled, kind: kind, text: "").id, caret: 0) } catch { say(plain(error)) }
   }
   func rename(_ title: String, _ id: String? = nil) {
-    let t = title.trimmingCharacters(in: .whitespacesAndNewlines)
+    let t = title.split(whereSeparator: \.isNewline).joined(separator: " ").trimmingCharacters(in: .whitespacesAndNewlines)
     guard !t.isEmpty else { return }
     change(id ?? project?.id) { $0.title = t }
     if id == nil || id == project?.id { window?.title = t }
@@ -240,17 +260,37 @@ struct Presence: Equatable { var name: String; var doing: String; var at = Date(
       f(&p); try store.save(p)
       if project?.id == id { project = p; story?.project = p }
       if let i = pieces.firstIndex(where: { $0.id == id }) { pieces[i].project = p }
+      if listing { listAgain = true }
     } catch { say(plain(error)) }
   }
   func trash(_ id: String) {
-    if project?.id == id { leave(); screen = .drawer }
-    do { try store.trash(id); withAnimation(Motion.quick) { pieces.removeAll { $0.id == id } } } catch { say(plain(error)) }
+    if project?.id == id { showDrawer(); guard project == nil else { return } }
+    let title = pieces.first { $0.id == id }?.project.title ?? (try? store.projects().first { $0.id == id }?.title) ?? "Untitled"
+    do {
+      try store.trash(id)
+      withAnimation(Motion.quick) { pieces.removeAll { $0.id == id } }
+      let entry = store.trashed().first { $0.project.id == id }?.entry
+      refreshPieces()
+      say("“\(title)” is in the trash.", action: entry == nil ? nil : "Put Back") { [weak self] in if let entry { self?.putBack(entry) } }
+    } catch { say(plain(error)) }
+  }
+  func putBack(_ entry: String) {
+    do { let p = try store.putBack(entry); refreshPieces(); refreshLater(); notices.removeAll { $0.text == "“\(p.title)” is in the trash." } } catch { say(plain(error)) }
+  }
+  func confirmTrash() {
+    guard let p = project, let w = window else { return }
+    let a = NSAlert(); a.messageText = "Move “\(p.title)” to the trash?"; a.informativeText = "You can put it back at any time."
+    a.addButton(withTitle: "Move to Trash").hasDestructiveAction = true; a.addButton(withTitle: "Cancel")
+    a.beginSheetModal(for: w) { r in if r == .alertFirstButtonReturn { self.trash(p.id) } }
   }
 
   func refreshPieces() {
     let store = self.store
     let open = project?.id
     if open != nil { flush() }
+    // One reading at a time: a slow old one must not bring back what has changed since.
+    if listing { listAgain = true; return }
+    listing = true
     Task.detached(priority: .userInitiated) {
       let list = ((try? store.projects()) ?? []).map { p -> Piece in
         let t = (try? store.text(of: p.id)) ?? "", l = LastLine.of(t), panels = (try? store.panels(of: p.id)) ?? []
@@ -262,8 +302,11 @@ struct Presence: Equatable { var name: String; var doing: String; var at = Date(
         }
         return Piece(project: p, next: p.finished ? nil : NextLine.of((try? store.notes(of: p.id)) ?? []), lastLine: l.line, caret: l.end, words: Beats.words(t), panels: latest, panelCount: panels.count, reels: reels)
       }
+      let gone = store.trashed().count
       await MainActor.run {
-        self.pieces = list; self.loadedPieces = true
+        self.listing = false
+        if self.listAgain { self.listAgain = false; self.refreshPieces(); return }
+        self.pieces = list; self.loadedPieces = true; self.trashedCount = gone
         if self.screen == .drawer { self.palette.light(list.first { !$0.project.finished }?.panels.last?.mood, over: 1) }
       }
     }
@@ -273,16 +316,8 @@ struct Presence: Equatable { var name: String; var doing: String; var at = Date(
     var last: String?
     for u in urls {
       let ext = u.pathExtension.lowercased()
-      guard ["md", "markdown", "txt", "text", "fountain"].contains(ext) else { say("And Then opens Markdown, plain text and Fountain files. \(u.lastPathComponent) is something else."); continue }
-      do {
-        let data = try Data(contentsOf: u)
-        var used = String.Encoding.utf8.rawValue, text: String?
-        text = String(data: data, encoding: .utf8)
-        if text == nil { var s: NSString?; used = NSString.stringEncoding(for: data, encodingOptions: nil, convertedString: &s, usedLossyConversion: nil); text = s as String? }
-        guard used != 0, let text else { throw ATError("\(u.lastPathComponent) could not be read as text.") }
-        let t = text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
-        last = try store.create(title: u.deletingPathExtension().lastPathComponent, kind: ext == "fountain" ? .screenplay : .story, text: t).id
-      } catch { say(plain(error)) }
+      guard Import.kinds.contains(ext) else { say("And Then opens Markdown, plain text and Fountain files. \(u.lastPathComponent) is something else."); continue }
+      do { last = try store.create(title: u.deletingPathExtension().lastPathComponent, kind: ext == "fountain" ? .screenplay : .story, text: try Import.read(u)).id } catch { say(plain(error)) }
     }
     if last != nil, !prefs.chosenPaper { prefs.chosenPaper = true; if prefs.step == .page { prefs.step = .done } }
     if let last { open(last) }
@@ -323,7 +358,7 @@ struct Presence: Equatable { var name: String; var doing: String; var at = Date(
   func save() {
     saveDue = false; timers["save"]?.cancel(); timers["save"] = nil
     guard let id = project?.id, edits != savedEdits else { return }
-    let text = String(editor.text), n = edits, store = self.store, before = lastDisk, watch = syncing || prefs.sync != .off, p = project!
+    let text = String(editor.text), n = edits, store = self.store, stuck = self.stuck, before = lastDisk, watch = syncing || prefs.sync != .off, p = project!
     lastDisk = text
     saver.async { [weak self] in
       let failure: Error? = { do {
@@ -333,7 +368,7 @@ struct Presence: Equatable { var name: String; var doing: String; var at = Date(
           _ = try store.create(title: p.title + " (from another device)", kind: p.kind, text: disk)
           DispatchQueue.main.async { MainActor.assumeIsolated { self?.saidTwice(1); self?.refreshLater() } }
         }
-        try store.saveText(text, for: id); return nil } catch { return error } }()
+        try store.saveText(text, for: id); stuck.words = nil; return nil } catch { stuck.words = text; return error } }()
       DispatchQueue.main.async { MainActor.assumeIsolated { self?.wrote(id, n, failure) } }
     }
   }
@@ -443,4 +478,8 @@ struct Presence: Equatable { var name: String; var doing: String; var at = Date(
   }
 }
 
+final class Stuck: @unchecked Sendable {
+  private let lock = NSLock(); private var held: String?
+  var words: String? { get { lock.withLock { held } } set { lock.withLock { held = newValue } } }
+}
 struct PageTurn: Identifiable { let id = UUID(); var before: NSImage, after: NSImage }

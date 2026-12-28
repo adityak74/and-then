@@ -17,11 +17,12 @@ struct DrawerView: View {
       if model.pieces.isEmpty { if model.loadedPieces { FirstLine(caretOn: caretOn) } else { Color.clear } } else {
         ScrollView {
           LazyVStack(alignment: .leading, spacing: 22) {
-            ForEach(Array(open.enumerated()), id: \.element.id) { i, p in row(p, first: i == 0) }
+            ForEach(Array(open.enumerated()), id: \.element.place) { i, p in row(p, first: i == 0) }
             if !done.isEmpty {
               Text("Finished").font(.headline).foregroundStyle(palette.c.roomFaint.color).padding(.top, 20)
-              ForEach(done) { p in row(p, first: false) }
+              ForEach(done, id: \.place) { p in row(p, first: false) }
             }
+            if model.trashedCount > 0 { Button("Trash") { model.showing = .trash }.buttonStyle(.plain).font(.headline).foregroundStyle(palette.c.roomFaint.color).padding(.top, 20).control("drawer.trash", "Trash, \(model.trashedCount == 1 ? "1 piece" : "\(model.trashedCount) pieces")") }
           }.padding(.horizontal, 40).padding(.top, 76).padding(.bottom, 48).frame(maxWidth: 940).frame(maxWidth: .infinity)
         }.overlay(alignment: .top) { LinearGradient(stops: [.init(color: palette.c.room.color, location: 0.55), .init(color: palette.c.room.color.opacity(0), location: 1)], startPoint: .top, endPoint: .bottom).frame(height: 68).allowsHitTesting(false) }
       }
@@ -37,7 +38,7 @@ struct DrawerView: View {
       }
     }
     .alert("Rename", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } }), presenting: renaming) { p in TextField("Title", text: $newTitle); Button("Rename") { model.rename(newTitle, p.id) }; Button("Cancel", role: .cancel) {} }
-    .confirmationDialog("Move “\(trashing?.project.title ?? "")” to the trash?", isPresented: Binding(get: { trashing != nil }, set: { if !$0 { trashing = nil } }), presenting: trashing) { p in Button("Move to Trash", role: .destructive) { model.trash(p.id) }; Button("Cancel", role: .cancel) {} } message: { _ in Text("It stays in the library's trash folder and is never deleted by And Then.") }
+    .confirmationDialog("Move “\(trashing?.project.title ?? "")” to the trash?", isPresented: Binding(get: { trashing != nil }, set: { if !$0 { trashing = nil } }), presenting: trashing) { p in Button("Move to Trash", role: .destructive) { model.trash(p.id) }; Button("Cancel", role: .cancel) {} } message: { _ in Text("You can put it back at any time.") }
   }
   private func row(_ p: Piece, first: Bool) -> some View {
     PieceRow(piece: p, first: first, caretOn: caretOn, rename: { newTitle = p.project.title; renaming = p }, trash: { trashing = p })

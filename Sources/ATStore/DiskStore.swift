@@ -1,6 +1,13 @@
 import ATCore
 import Foundation
 
+/// A piece in the trash. `entry` is its folder's name there: the piece's id, with "~" and a few letters if it was trashed more than once.
+public struct TrashedPiece: Identifiable, Sendable {
+  public var entry: String, project: Project, words: Int, date: Date
+  public var id: String { entry }
+}
+private extension String { var original: String { String(split(separator: "~").first ?? "") } }
+
 /// The library as plain files: `<id>/project.json`, `draft.md` or `draft.fountain`, `panels/`, `notes.json`, `snapshots/`.
 /// The draft is the truth. Everything else can be rebuilt or salvaged around it.
 public final class DiskStore: DraftStore, @unchecked Sendable {
@@ -24,8 +31,11 @@ public final class DiskStore: DraftStore, @unchecked Sendable {
 
   var staging: URL { library.appendingPathComponent(".tmp", isDirectory: true) }
   var trashFolder: URL { library.appendingPathComponent(".trash", isDirectory: true) }
-  /// Lowercased ids in the trash, which sync must leave there.
-  var trashedIDs: Set<String> { Set(Files.children(trashFolder).map { String($0.lowercased().split(separator: "~")[0]) }) }
+  /// Lowercased ids in the trash, which sync must leave there. A piece that is also in the library (put back, or trashed twice) is not among them.
+  var trashedIDs: Set<String> {
+    let gone = Set(Files.children(trashFolder).filter(Files.isID).map { $0.lowercased().original })
+    return gone.isEmpty ? gone : gone.filter { metadata($0) == nil }
+  }
 
   private func folder(_ id: String) throws -> URL {
     guard Files.isID(id) else { throw ATError("\"\(id)\" is not a valid project id.") }
@@ -49,15 +59,15 @@ public final class DiskStore: DraftStore, @unchecked Sendable {
       guard fm.fileExists(atPath: library.path) else { return [] }
       return try fm.contentsOfDirectory(atPath: library.path)
         .filter { Files.isID($0) && Files.isFolder(library.appendingPathComponent($0)) }
-        .compactMap(metadata).sorted { ($0.modified, $0.id) > ($1.modified, $1.id) }
+        .compactMap { metadata($0) }.sorted { ($0.modified, $0.id) > ($1.modified, $1.id) }
     }
   }
 
   func project(_ id: String) -> Project? { locked { (try? folder(id)).flatMap { _ in metadata(id) } } }
 
   /// Reads project.json, saves what it can from a damaged one, and fills the gaps from the folder. nil when there is nothing to show.
-  private func metadata(_ id: String) -> Project? {
-    let dir = library.appendingPathComponent(id, isDirectory: true)
+  private func metadata(_ id: String, in place: URL? = nil) -> Project? {
+    let dir = place ?? library.appendingPathComponent(id, isDirectory: true)
     let data = (try? Files.read(dir.appendingPathComponent("project.json"))) ?? nil
     if let data, var p = try? JSONDecoder().decode(Project.self, from: data) { p.id = id; return p }
     let drafts = ["draft.md", "draft.fountain"].map(dir.appendingPathComponent).filter { fm.fileExists(atPath: $0.path) }
@@ -118,6 +128,35 @@ public final class DiskStore: DraftStore, @unchecked Sendable {
       if fm.fileExists(atPath: to.path) { to = trashFolder.appendingPathComponent("\(id)~\(UUID().uuidString.prefix(8))") }
       try fm.moveItem(at: dir, to: to)
       seen[id] = nil
+    }
+  }
+
+  /// What can be put back, latest first.
+  public func trashed() -> [TrashedPiece] {
+    locked {
+      Files.children(trashFolder).filter(Files.isID).compactMap { entry -> TrashedPiece? in
+        let dir = trashFolder.appendingPathComponent(entry, isDirectory: true)
+        guard Files.isFolder(dir), let p = metadata(entry.original, in: dir) else { return nil }
+        let text = (try? Files.read(draftURL(dir, p.kind))).flatMap { $0 }.map(Files.text) ?? ""
+        let date = (try? dir.resourceValues(forKeys: [.addedToDirectoryDateKey]))?.addedToDirectoryDate ?? p.modified
+        return TrashedPiece(entry: entry, project: p, words: Beats.words(text), date: date)
+      }.sorted { ($0.date, $0.entry) > ($1.date, $1.entry) }
+    }
+  }
+  /// Moves a piece back with everything it had. If its place is taken it comes back beside the other one, never over it.
+  @discardableResult public func putBack(_ entry: String) throws -> Project {
+    try locked {
+      let from = trashFolder.appendingPathComponent(entry, isDirectory: true)
+      guard Files.isID(entry), Files.isFolder(from), var p = metadata(entry.original, in: from) else { throw ATError("That piece is not in the trash any more.") }
+      var to = library.appendingPathComponent(entry.original, isDirectory: true)
+      if fm.fileExists(atPath: to.path) {
+        if metadata(entry.original) != nil { p.id = UUID().uuidString.lowercased(); to = library.appendingPathComponent(p.id, isDirectory: true) }
+        else { try fm.moveItem(at: to, to: trashFolder.appendingPathComponent("\(entry.original)~\(UUID().uuidString.prefix(8))")) }    // scraps without a draft
+      }
+      try fm.moveItem(at: from, to: to)
+      if p.id != entry.original { try writeJSON(p, to.appendingPathComponent("project.json")) }
+      seen[p.id] = nil
+      return p
     }
   }
 

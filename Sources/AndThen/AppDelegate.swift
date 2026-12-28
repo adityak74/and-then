@@ -36,6 +36,15 @@ import UniformTypeIdentifiers
   func applicationShouldTerminateAfterLastWindowClosed(_ s: NSApplication) -> Bool { false }
   func applicationWillResignActive(_ n: Notification) { model.flush(); model.rememberPlace() }
   func applicationDidBecomeActive(_ n: Notification) { if window != nil, window.isVisible, NSApp.keyWindow == nil { window.makeKeyAndOrderFront(nil) }; if model.project != nil, model.prefs.lastSync.map({ Date().timeIntervalSince($0) > 60 }) ?? true { model.sync(asked: false) } }
+  /// Quitting never drops words that could not be saved: they go into a piece of their own, or the person decides.
+  func applicationShouldTerminate(_ s: NSApplication) -> NSApplication.TerminateReply {
+    guard window != nil else { return .terminateNow }
+    model.flush()
+    if model.rescue() { return .terminateNow }
+    let a = NSAlert(); a.messageText = "Your last words could not be saved."; a.informativeText = "Copy them somewhere safe before you quit."
+    a.addButton(withTitle: "Go Back"); a.addButton(withTitle: "Quit Anyway").hasDestructiveAction = true
+    return a.runModal() == .alertFirstButtonReturn ? .terminateCancel : .terminateNow
+  }
   func applicationWillTerminate(_ n: Notification) { model.prefs.store.set(NSStringFromRect(window.frame), forKey: "window"); model.stop() }
   /// An open sheet should not stand in the way of quitting; everything is already saved.
   func windowWillBeginSheet(_ n: Notification) { DispatchQueue.main.async { self.window.attachedSheet?.preventsApplicationTerminationWhenModal = false } }
@@ -81,6 +90,15 @@ import UniformTypeIdentifiers
   @objc func drawer(_ s: Any?) { model.goBack() }
   @objc func lookUp(_ s: Any?) { model.lookUp() }
   @objc func beginAgain(_ s: Any?) { model.showBeginningAgain() }
+  @objc func title(_ s: Any?) { 
+    if model.focusMode { model.setFocus(false) }
+    // SwiftUI does not move the cursor into a toolbar by itself, so it is put there as a click would.
+    func field(_ v: NSView) -> NSTextField? { if let f = v as? NSTextField, f.isEditable, f.placeholderString == "Title" { return f }; for s in v.subviews { if let f = field(s) { return f } }; return nil }
+    if let f = window.contentView?.superview.flatMap(field) { window.makeFirstResponder(f); f.selectText(nil) }
+  }
+  @objc func finish(_ s: Any?) { if let p = model.project { model.change(p.id) { $0.finished.toggle() } } }
+  @objc func trash(_ s: Any?) { model.confirmTrash() }
+  @objc func showTrash(_ s: Any?) { model.showing = .trash }
   @objc func history(_ s: Any?) { if let p = model.project { model.flush(); model.showing = .history(p) } }
   @objc func lens(_ s: NSMenuItem) { guard let l = Lens(rawValue: s.representedObject as? String ?? "") else { return }; if l == .ask { model.startAsking(.question) } else { model.look(l) } }
   @objc func recall(_ s: Any?) { model.recallCard() }
@@ -104,7 +122,9 @@ import UniformTypeIdentifiers
     let writing = model.screen == .writing && model.showing == nil
     switch i.action {
     case #selector(beginAgain): return model.screen != .firstRun && model.showing == nil
-    case #selector(lens), #selector(lookUp), #selector(note), #selector(drawBeat), #selector(styles), #selector(reel), #selector(history), #selector(find(_:)): return writing
+    case #selector(lens), #selector(lookUp), #selector(note), #selector(drawBeat), #selector(styles), #selector(reel), #selector(history), #selector(find(_:)), #selector(title(_:)), #selector(trash): return writing
+    case #selector(finish): i.title = model.project?.finished == true ? "Mark as Unfinished" : "Mark as Finished"; return writing
+    case #selector(showTrash): return model.screen != .firstRun && model.showing == nil
     case #selector(recall): return writing && model.lastCard != nil
     case #selector(drawAll): i.title = model.undrawn.isEmpty ? "Draw Everything So Far" : "Draw Everything So Far (\(model.undrawn.count))"; return writing && !model.undrawn.isEmpty
     case #selector(stopDrawing): return model.queue != nil
@@ -138,7 +158,7 @@ import UniformTypeIdentifiers
     let kinds = NSMenuItem(title: "New", action: nil, keyEquivalent: ""); kinds.submenu = NSMenu()
     for k in WorkKind.allCases { kinds.submenu!.addItem(item(k.label, #selector(AppDelegate.new), k == .story ? "n" : "", obj: k.rawValue)) }
     _ = menu("File", [kinds, item("Open…", #selector(AppDelegate.openFile), "o"), item("All Writing", #selector(AppDelegate.drawer), "l", id: "drawer.open"), line(), sys("Close", #selector(NSWindow.performClose(_:)), "w"),
-      item("Save and Sync", #selector(AppDelegate.save), "s", id: "sync.now"), line(), item("History…", #selector(AppDelegate.history), "h", [.command, .option], id: "history.open")])
+      item("Save and Sync", #selector(AppDelegate.save), "s", id: "sync.now"), line(), item("Rename…", #selector(AppDelegate.title(_:))), item("Mark as Finished", #selector(AppDelegate.finish)), item("History…", #selector(AppDelegate.history), "h", [.command, .option], id: "history.open"), line(), item("Move to Trash…", #selector(AppDelegate.trash)), item("Show Trash…", #selector(AppDelegate.showTrash))])
     let find = NSMenuItem(title: "Find", action: nil, keyEquivalent: ""); find.submenu = NSMenu()
     let f = #selector(AppDelegate.find(_:))      // not the text view's own: with the cursor in the find field, Find Next must still mean the page
     for (t, k, m, g) in [("Find…", "f", NSEvent.ModifierFlags.command, 1), ("Find and Replace…", "f", [.command, .option], 12), ("Find Next", "g", .command, 2), ("Find Previous", "g", [.command, .shift], 3), ("Use Selection for Find", "e", .command, 7)] { find.submenu!.addItem(sys(t, f, k, m, tag: g)) }

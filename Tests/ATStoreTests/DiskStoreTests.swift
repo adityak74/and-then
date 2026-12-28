@@ -178,6 +178,27 @@ func get(_ url: URL) -> String? { (try? Data(contentsOf: url)).map { String(deco
     #expect(s.trashedIDs == [p.id])
   }
 
+  @Test func puttingBack() throws {
+    let s = store, p = try s.create(title: "A", kind: .screenplay, text: "One")
+    try s.saveNotes([Note(author: "you", kind: .note, quote: "One", text: "n")], for: p.id); try s.takeSnapshot(of: p.id, reason: "kept")
+    var done = p; done.finished = true; try s.save(done)
+    try s.trash(p.id)
+    let entry = try #require(s.trashed().first); #expect(s.trashed().count == 1 && entry.project.title == "A" && entry.words == 1)
+    #expect(try s.putBack(entry.entry).id == p.id)
+    #expect(try s.text(of: p.id) == "One" && s.notes(of: p.id).count == 1 && s.snapshots(of: p.id).count == 1 && s.projects().first?.finished == true)
+    #expect(s.trashed().isEmpty && s.trashedIDs.isEmpty)
+    try s.saveText("One two", for: p.id)
+    // Trashed twice: both come back, neither over the other
+    try s.trash(p.id); _ = try s.create(p, text: "Second"); try s.trash(p.id)
+    #expect(s.trashed().count == 2)
+    for t in s.trashed() { try s.putBack(t.entry) }
+    #expect(try Set(s.projects().map { try s.text(of: $0.id) }) == ["One two", "Second"] && s.trashedIDs.isEmpty)
+    // Scraps left in its place do not stop it, and nothing outside the trash can be named
+    try s.trash(p.id); try put("png", temp["Library/\(p.id)/panels/late.png"]); #expect(s.trashedIDs == [p.id])
+    #expect(try s.putBack(s.trashed()[0].entry).id == p.id)
+    for bad in ["../x", "", "nothing", ".trash"] { #expect(throws: ATError.self) { try s.putBack(bad) } }
+  }
+
   /// A child process saves without pause and is killed at an arbitrary moment. The draft must be one whole save.
   @Test(arguments: [40, 95, 170]) func killedWhileSaving(ms: Int) async throws {
     let library = temp["Library"].path

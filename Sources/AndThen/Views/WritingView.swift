@@ -224,7 +224,7 @@ struct LensBar: View {
             Picker("To", selection: $m.askTo) { Text("Claude").tag(""); ForEach(model.agentsHere, id: \.self) { Text($0).tag($0) } }.pickerStyle(.menu).buttonStyle(.borderless).labelsHidden().fixedSize().control("lens.ask.to", "Who to ask")
           }
         }.font(.body).padding(.horizontal, 16).frame(width: 440, height: 40).floating(Capsule())
-          .onAppear { focused = true }.onDisappear { text = "" }
+          .onAppear { focused = true; if !model.agentsHere.contains(model.askTo) { model.askTo = "" } }.onDisappear { text = "" }
       } else {
         ViewThatFits(in: .horizontal) { row(symbols: false); row(symbols: true) }.padding(.horizontal, 6).frame(height: 40).floating(Capsule())
       }
@@ -479,20 +479,27 @@ struct ReelChoices: View {
 private struct TitleField: View {
   @Environment(AppModel.self) private var model
   @State private var text = ""
+  /// The piece whose title is being typed. It is this one that gets it, even if another has been opened meanwhile.
+  @State private var of: String?
   @FocusState private var on: Bool
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
       TextField("Title", text: $text).textFieldStyle(.plain).font(.headline).focused($on).fixedSize().frame(maxWidth: 220, alignment: .leading).clipped().opacity(on ? 1 : 0.01)
         .overlay(alignment: .leading) { if !on { Text(text).font(.headline).lineLimit(1).truncationMode(.tail).allowsHitTesting(false) } }
-        .onSubmit { model.rename(text); on = false; model.focusText() }.onExitCommand { text = model.project?.title ?? ""; on = false; model.focusText() }
-        .onChange(of: on) { _, v in if !v { if text.trimmingCharacters(in: .whitespaces).isEmpty { text = model.project?.title ?? "" } else if text != model.project?.title { model.rename(text) } } }
+        .onSubmit { keep(); on = false; model.focusText() }.onExitCommand { of = nil; text = model.project?.title ?? ""; on = false; model.focusText() }
+        .onChange(of: text) { _, t in if of == nil, let p = model.project, t != p.title { of = p.id } }
+        .onChange(of: on) { _, v in if !v { keep(); text = model.project?.title ?? "" } }.onDisappear { keep() }
         .control("editor.title", "Title")
       HStack(spacing: 5) {
         if let p = model.presence { Circle().fill(model.color(p.name).readable(on: model.palette.c.room, 3).color).frame(width: 7, height: 7); Text("\(p.name) \(p.doing)") } else { Text(Say.words(model.words)) }
       }.font(.subheadline).foregroundStyle(.secondary).monospacedDigit().lineLimit(1).accessibilityElement(children: .combine)
     }.padding(.horizontal, 6)
-      .onChange(of: model.project?.title, initial: true) { _, t in if !on { text = t ?? "" } }
+      .onChange(of: [model.project?.id, model.project?.title], initial: true) { was, now in
+        if was[0] != now[0] { keep(); on = false }
+        if of == nil { text = now[1] ?? "" }
+      }
   }
+  private func keep() { if let of, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { model.rename(text, of) }; of = nil }
 }
 extension AppModel {
   func confirmDrawEverything() {

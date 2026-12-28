@@ -28,7 +28,7 @@ struct RootView: View {
     .onContinuousHover { if case .active(let p) = $0 { if abs(p.x - pointer.x) + abs(p.y - pointer.y) > 3 { if pointer != .zero { model.stir() }; pointer = p } } }
     .dropDestination(for: URL.self) { u, _ in model.importFiles(u); return true } isTargeted: { dropping = $0 }
     .sheet(item: $model.showing, onDismiss: { if model.tries.isEmpty == false { model.endTries() }; if model.reel != nil { model.endReel() }; model.focusText() }) { s in
-      Group { switch s { case .history(let p): HistoryView(project: p); case .styles(let b): StylesView(beat: b); case .reel: ReelView(); case .pages: PageChooser(first: false).frame(width: 760, height: 620) } }
+      Group { switch s { case .history(let p): HistoryView(project: p); case .styles(let b): StylesView(beat: b); case .reel: ReelView(); case .pages: PageChooser(first: false).frame(width: 760, height: 620); case .trash: TrashView() } }
         .environment(model).environment(model.palette)
     }
   }

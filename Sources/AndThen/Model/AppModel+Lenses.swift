@@ -155,7 +155,7 @@ extension AppModel {
     let t = text.trimmingCharacters(in: .whitespacesAndNewlines), what = asking
     stopAsking()
     guard !t.isEmpty else { return }
-    if what == .question { if agentsHere.contains(askTo) { ask(askTo, t) } else { look(.ask, ask: t) } } else if let p = passage() { addNote(Note(author: "you", kind: .note, quote: AppModel.anchor(p.text), text: t)) } else { say("Write a line first, so the note has something to stand beside.") }
+    if what == .question { if askTo.isEmpty { look(.ask, ask: t) } else { ask(askTo, t) } } else if let p = passage() { addNote(Note(author: "you", kind: .note, quote: AppModel.anchor(p.text), text: t)) } else { say("Write a line first, so the note has something to stand beside.") }
   }
 
   // MARK: Margin

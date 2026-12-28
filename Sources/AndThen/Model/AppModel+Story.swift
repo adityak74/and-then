@@ -7,7 +7,7 @@ import SwiftUI
 extension AppModel {
   func beginStory(_ p: Project) {
     let box = prefs.modelBox
-    let s = StoryModel(folder: ATPaths.library.appendingPathComponent(p.id, isDirectory: true), project: p, settings: { box.get() })
+    let s = StoryModel(folder: store.library.appendingPathComponent(p.id, isDirectory: true), project: p, settings: { box.get() })
     s.readsAlong = prefs.readAlong
     story = s; touched = []; noticed = nil
     storyWatch = s.$notice.sink { [weak self] n in MainActor.assumeIsolated { self?.noticed = n } }

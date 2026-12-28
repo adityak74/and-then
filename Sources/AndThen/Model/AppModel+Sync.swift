@@ -29,7 +29,7 @@ extension AppModel {
     let r: (RemoteStore, URL)
     do { guard let x = try remote() else { if asked { say("Saved.") }; return }; r = x } catch { syncError = plain(error); if asked { say(plain(error)) }; return }
     syncing = true
-    let engine = SyncEngine(library: ATPaths.library, remote: r.0, stateFile: r.1)
+    let engine = SyncEngine(library: store.library, remote: r.0, stateFile: r.1)
     Task {
       do {
         let report = try await engine.sync()
@@ -51,11 +51,13 @@ extension AppModel {
     guard !ids.isEmpty else { return }
     refreshPieces()
     if let p = project, ids.contains(p.id) { story?.reload() }
-    guard let p = project, ids.contains(p.id), edits == savedEdits else { return }
+    guard let p = project, ids.contains(p.id) else { return }
+    // The title, notes and panels are taken even while the writer types: what is here is saved already, and an old list would undo the new one.
+    if let fresh = try? store.projects().first(where: { $0.id == p.id }) { project = fresh; story?.project = fresh; window?.title = fresh.title }
+    panels = (try? store.panels(of: p.id)) ?? panels; notes = (try? store.notes(of: p.id)) ?? notes; marks()
+    guard edits == savedEdits else { return }
     saver.sync {}
     guard let t = try? store.text(of: p.id) else { return }
-    if let fresh = try? store.projects().first(where: { $0.id == p.id }) { project = fresh; story?.project = fresh }
-    panels = (try? store.panels(of: p.id)) ?? panels; notes = (try? store.notes(of: p.id)) ?? notes
     if t != editor.text { let y = editor.scroll.contentView.bounds.minY; editor.load(t, kind: p.kind, caret: editor.view.selectedRange().location); editor.scrollTo(y); editor.paint(palette.c); lastDisk = t }
     study()
   }
