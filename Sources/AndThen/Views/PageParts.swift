@@ -52,8 +52,8 @@ struct Platen: View {
       }
       var s = x; s.addFilter(.shadow(color: .black.opacity(0.3), radius: 9, y: 5))
       s.fill(Path(roundedRect: roller, cornerRadius: 9), with: .linearGradient(Gradient(stops: [.init(color: colors.body.mix(.white, 0.05).color, location: 0), .init(color: colors.body.mix(.white, 0.27).color, location: 0.24), .init(color: colors.body.color, location: 0.58), .init(color: colors.body.mix(.black, 0.5).color, location: 1)]), startPoint: roller.origin, endPoint: CGPoint(x: roller.minX, y: roller.maxY)))
-      let steel = colors.body.mix(.white, 0.72)
-      x.fill(Path(roundedRect: guide, cornerRadius: 3), with: .linearGradient(Gradient(colors: [steel.mix(.white, 0.4).color, steel.color]), startPoint: guide.origin, endPoint: CGPoint(x: guide.minX, y: guide.maxY)))
+      let steel = colors.isDark ? RGB(hex: 0x8E8F8D) : colors.body.mix(.white, 0.72)
+      x.fill(Path(roundedRect: guide, cornerRadius: 3), with: .linearGradient(Gradient(colors: [steel.mix(.white, colors.isDark ? 0.12 : 0.4).color, steel.color]), startPoint: guide.origin, endPoint: CGPoint(x: guide.minX, y: guide.maxY)))
       let mark = RGB(hex: 0x26282A).color
       for i in 0...max(1, columns) {
         let at = text + CGFloat(i) * cell
