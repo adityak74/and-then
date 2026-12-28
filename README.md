@@ -41,6 +41,10 @@ Beside the text, your story appears as a comic strip, a panel for each passage, 
 
 **The story.** Beside the strip, And Then keeps track of the people, places, events and open questions in what you have written. What the text says, what it only suggests and what is merely possible are kept apart, and two passages that disagree are pointed out. You confirm, correct or dismiss any of it. It reads as you write, using your own model; turn it off under Settings › Writing.
 
+**Five pages.** The app stays quiet and modern; the page can be the one you first wrote on. Choose Word Processor, Exercise Book, Typewriter, Blue Screen or One Bit, and change your mind whenever you like.
+
+![Four of the pages: Exercise Book, Typewriter, Blue Screen and One Bit](docs/images/pages.png)
+
 **The drawer.** Unfinished pieces are listed by the last line you wrote, with the cursor waiting after it.
 
 ![The drawer, listing unfinished pieces by their last line](docs/images/drawer.png)
@@ -80,7 +84,6 @@ There is also a command line tool, and hooks that run your scripts when somethin
 This is an early version. It is good enough to write in, and these parts are not finished:
 
 - **Living Story** is new. It sometimes states as fact something the text only suggests; dismiss it and it stays dismissed.
-- **More pages**: Exercise Book, Typewriter, Blue Screen and One Bit are being polished. For now there is Word Processor.
 - **Google Drive sign-in** needs your own OAuth client ID and has only been tested against a stand-in. A synced folder is the simpler choice.
 - Drawings sometimes get a face or a hand wrong. Draw the panel again.
 
