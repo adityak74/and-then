@@ -1,0 +1,62 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+jobs:
+  test:
+    runs-on: macos-26
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - run: scripts/test.sh
+
+  dmg:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: Version from the tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: echo "ANDTHEN_VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+      - name: Build for Apple silicon and Intel
+        run: scripts/bundle.sh .build --arch arm64 --arch x86_64
+      - name: Check both architectures
+        run: |
+          for f in AndThen andthen-mcp; do lipo "dist/And Then.app/Contents/MacOS/$f" -verify_arch arm64 x86_64; done
+          "dist/And Then.app/Contents/MacOS/andthen-mcp" help
+      - run: scripts/dmg.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: And-Then
+          path: |
+            dist/And-Then.dmg
+            dist/And-Then.dmg.sha256
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [test, dmg]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: And-Then
+      - run: sha256sum -c And-Then.dmg.sha256
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" And-Then.dmg And-Then.dmg.sha256 --repo "$GITHUB_REPOSITORY" --title "And Then ${GITHUB_REF_NAME#v}" --generate-notes --verify-tag
