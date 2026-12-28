@@ -39,6 +39,8 @@ Beside the text, your story appears as a comic strip, a panel for each passage, 
 
 ![The six drawing styles](docs/samples/styles.jpg)
 
+**The story.** Beside the strip, And Then keeps track of the people, places, events and open questions in what you have written. What the text says, what it only suggests and what is merely possible are kept apart, and two passages that disagree are pointed out. You confirm, correct or dismiss any of it. It reads as you write, using your own model; turn it off under Settings › Writing.
+
 **The drawer.** Unfinished pieces are listed by the last line you wrote, with the cursor waiting after it.
 
 ![The drawer, listing unfinished pieces by their last line](docs/images/drawer.png)
@@ -61,7 +63,7 @@ Beside the text, your story appears as a comic strip, a panel for each passage, 
 
 The first run is one question, "Where did you first write?", and then a blank page. Write about something that happened today, and stop when you like. At around forty words your first panel appears; it takes about a minute.
 
-**What leaves your Mac.** Your drafts stay on your Mac unless you turn on sync. When you use a lens, or a panel is drawn, the passage and some of the text around it go to the model you chose, under your own account. Panels are drawn as you write while the strip is showing; you can turn that off in Settings. The app runs your own signed-in command line tool and never sees your password or tokens. It has no accounts and no analytics.
+**What leaves your Mac.** Your drafts stay on your Mac unless you turn on sync. When you use a lens, or a panel is drawn, the passage and some of the text around it go to the model you chose, under your own account. Panels are drawn as you write while the strip is showing, and the story is read as you write; you can turn off either in Settings. The app runs your own signed-in command line tool and never sees your password or tokens. It has no accounts and no analytics.
 
 ## Working with agents
 
@@ -77,7 +79,7 @@ There is also a command line tool, and hooks that run your scripts when somethin
 
 This is an early version. It is good enough to write in, and these parts are not finished:
 
-- **Living Story**, which keeps track of people, places and open questions as you write, is built and being connected.
+- **Living Story** is new. It sometimes states as fact something the text only suggests; dismiss it and it stays dismissed.
 - **More pages**: Exercise Book, Typewriter, Blue Screen and One Bit are being polished. For now there is Word Processor.
 - **Google Drive sign-in** needs your own OAuth client ID and has only been tested against a stand-in. A synced folder is the simpler choice.
 - Drawings sometimes get a face or a hand wrong. Draw the panel again.
