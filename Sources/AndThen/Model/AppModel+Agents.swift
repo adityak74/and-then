@@ -95,6 +95,10 @@ extension AppModel: AgentHost {
       _ = try here(); let id = try text("note_id"), body = try text("text")
       guard let n = notes.first(where: { $0.id == id }) else { throw ATError("There is no note with that id on the open piece. list_notes gives the ids.") }
       return ["note_id": answered(n, body, by: who).id]
+    case "get_story", "suggest_for_story":
+      _ = try here(); try await fresh()
+      guard let story else { throw ATError("No piece is open. Use list_projects and open_project first.") }
+      return try story.handle(method: method, params: p, agent: who)
     case "look_up_word":
       guard let e = WordBook.shared.look(try text("word")) else { return ["found": false] }
       return ["word": e.word, "sound": e.sound ?? "", "senses": e.senses.map { ["word": $0.word, "part": $0.part, "meaning": $0.meaning, "examples": $0.examples, "synonyms": $0.synonyms, "opposites": $0.opposites] as [String: Any] }]
@@ -224,6 +228,7 @@ extension AppModel: AgentHost {
     case "draw_panel", "set_panel_art": doing = "is drawing"
     case "reply_to_note": doing = "is answering"
     case "look_up_word": return
+    case "suggest_for_story": doing = "has a thought about the story"
     case "make_reel": doing = "is making a reel"
     case "use_lens": doing = "is taking a look"
     case "point_at": doing = "is pointing"

@@ -1,4 +1,5 @@
 import ATCore
+import ATStory
 import SwiftUI
 
 /// The room one writes in: a page, the strip beside it, and controls that step back while words arrive.
@@ -20,29 +21,39 @@ struct WritingView: View {
 
 /// What stands to the right of the page. With more than one side on offer, a segmented control chooses between them.
 enum InspectorSide: String, CaseIterable {
-  case strip
-  static let offered: [InspectorSide] = [.strip]
-  var label: String { switch self { case .strip: return "Strip" } }
+  case strip, story
+  var label: String { switch self { case .strip: return "Strip"; case .story: return "Story" } }
+  var menuTitle: String { switch self { case .strip: return "Comic Strip"; case .story: return "Story" } }
 }
 private struct InspectorView: View {
   @Environment(AppModel.self) private var model
+  @Environment(Palette.self) private var palette
   var body: some View {
     @Bindable var m = model
-    VStack(spacing: 0) {
-      if InspectorSide.offered.count > 1 {
-        Picker("Beside the page", selection: $m.side) { ForEach(InspectorSide.offered, id: \.self) { Text($0.label).tag($0) } }.pickerStyle(.segmented).labelsHidden().padding(.top, 60).padding(.bottom, 8)
+    let choice = model.prefs.step == .done
+    Group {
+      if model.side == .story, choice, let s = model.story {
+        StoryView(model: s) { model.showWords($0) }.id(ObjectIdentifier(s)).overlay(alignment: .top) { LinearGradient(colors: [palette.c.room.color, palette.c.room.color.opacity(0)], startPoint: .top, endPoint: .bottom).frame(height: 18).allowsHitTesting(false) }.padding(.top, 96).frame(width: 312).padding(.trailing, 12)
+      } else {
+        StripView().overlay(alignment: .top) { TopFade(height: choice ? 124 : 88).padding(.horizontal, -20) }.padding(.leading, 4).padding(.trailing, 32)
       }
-      switch model.side { case .strip: StripView().overlay(alignment: .top) { TopFade().padding(.horizontal, -20) } }
-    }.padding(.leading, 4).padding(.trailing, 32)
+    }
+    .overlay(alignment: .top) {
+      if choice {
+        Picker("Beside the page", selection: $m.side) { ForEach(InspectorSide.allCases, id: \.self) { Text($0.label).tag($0) } }
+          .pickerStyle(.segmented).labelsHidden().frame(width: 168).padding(.top, 60).padding(.trailing, model.side == .strip ? 28 : 12).accessibilityIdentifier("side.choose")
+      }
+    }
   }
 }
 
 /// Lets the page slip out of sight under the toolbar.
 private struct TopFade: View {
   @Environment(Palette.self) private var palette
+  var height: CGFloat = 88
   var body: some View {
-    LinearGradient(stops: [.init(color: palette.c.room.color, location: 0.56), .init(color: palette.c.room.color.opacity(0), location: 1)], startPoint: .top, endPoint: .bottom)
-      .frame(height: 88).allowsHitTesting(false)
+    LinearGradient(stops: [.init(color: palette.c.room.color, location: 1 - 39 / height), .init(color: palette.c.room.color.opacity(0), location: 1)], startPoint: .top, endPoint: .bottom)
+      .frame(height: height).allowsHitTesting(false)
   }
 }
 
@@ -117,12 +128,11 @@ private struct StatusLine: View {
       if mono { Text(model.project?.title ?? "").lineLimit(1) } else { Text("Page \((line - 1) / 40 + 1)") }
       Spacer(minLength: 8)
       Text("Line \(line)"); Text("Column \(column)")
-    }.opacity(model.foot == nil ? 1 : 0)
+    }.opacity(model.foot == nil && model.storyLine == nil ? 1 : 0).accessibilityElement(children: .combine)
     .overlay { FootLine() }
     .font(mono ? Font(Fonts.make("Menlo-Regular", 12)) : .caption).monospacedDigit().foregroundStyle(palette.c.roomFaint.color)
     .frame(width: max(0, g.sheet.width - 16)).frame(height: 22).padding(.bottom, 4)
     .offset(x: g.sheet.midX - g.view.width / 2)
-    .accessibilityElement(children: .combine)
   }
 }
 
@@ -131,8 +141,7 @@ private struct FootLine: View {
   @Environment(AppModel.self) private var model
   @Environment(Palette.self) private var palette
   var body: some View {
-    ZStack { if let w = model.foot { Text(w.text).font(.callout).foregroundStyle(palette.c.roomInk.color).lineLimit(1).minimumScaleFactor(0.8).id(w.id).transition(.opacity) } }
-      .accessibilityIdentifier("page.foot")
+    ZStack { if let w = model.foot { Text(w.text).font(.callout).foregroundStyle(palette.c.roomInk.color).lineLimit(1).minimumScaleFactor(0.8).id(w.id).transition(.opacity).accessibilityIdentifier("page.foot") } else if model.storyLine != nil, let s = model.story { StoryNotice(model: s) { model.show(.story) } } }
   }
 }
 /// Words that belong to the page but not to the draft: the first question, and the line left for next time.
@@ -438,7 +447,7 @@ struct WritingToolbar: ToolbarContent {
     if #available(macOS 26.0, *) { ToolbarItem(placement: .navigation) { TitleField() }.sharedBackgroundVisibility(.hidden) } else { ToolbarItem(placement: .navigation) { TitleField() } }
     if #available(macOS 26.0, *) { ToolbarSpacer(.flexible) } else { ToolbarItem { Spacer() } }
     ToolbarItemGroup(placement: .primaryAction) {
-      if model.prefs.stripOn {
+      if model.stripShown {
         Menu {
           Button("Draw This Beat") { model.drawBeat(model.caretBeat) }
           Button(model.undrawn.isEmpty ? "Everything So Far Is Drawn" : "Draw Everything So Far (\(model.undrawn.count))") { model.confirmDrawEverything() }.disabled(model.undrawn.isEmpty)
@@ -457,7 +466,7 @@ struct WritingToolbar: ToolbarContent {
     if #available(macOS 26.0, *) { ToolbarSpacer(.fixed) }
     ToolbarItemGroup(placement: .primaryAction) {
       Button { if let p = model.project { model.flush(); model.showing = .history(p) } } label: { Label("History", systemImage: "clock.arrow.circlepath") }.control("history.open", "History", "opt+cmd+H").help("History  ⌥⌘H")
-      Button { model.toggleStrip() } label: { Label("Comic Strip", systemImage: "sidebar.trailing") }.control("strip.toggle", "Show or hide the comic strip", "cmd+\\").help("Comic Strip  ⌘\\")
+      Button { model.toggleInspector() } label: { Label("Strip and Story", systemImage: "sidebar.trailing") }.control("strip.toggle", "Show or hide the strip and story").help("Show or Hide Strip and Story")
     }
   }
 }

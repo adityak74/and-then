@@ -183,6 +183,7 @@ extension AppModel {
       m.append(Mark(id: n.id, range: r, color: color(n.author)))
     }
     for p in pointers { if let k = editor.view.marks.first(where: { $0.id == p.id }) { m.append(k) } }
+    if shown, let k = editor.view.marks.first(where: { $0.id == AppModel.shownMark }) { m.append(k) }
     editor.view.marks = m
     editor.geometry.layout += 1
   }

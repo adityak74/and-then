@@ -34,7 +34,7 @@ struct Slot: Identifiable, Equatable {
 
   static let gap: CGFloat = 28
   var panelHeight: CGFloat { (width * 4 / 3).rounded() }
-  static func lead(_ g: EditorGeometry) -> CGFloat { 90 }
+  static func lead(_ g: EditorGeometry) -> CGFloat { 124 }
 
   func set(_ s: [Slot]) { slots = s; measure(); place() }
   func remeasure() { measure(); place() }
@@ -88,7 +88,7 @@ struct Slot: Identifiable, Equatable {
   private func kept(_ raw: CGFloat, _ y: CGFloat, _ h: CGFloat) -> CGFloat {
     guard let s = active else { return raw }
     let c = geometry.caret.midY - y, pull = 1 - min(1, max(0, max(-c, c - h)) / 160)
-    let want = min(max(raw, s.stripY + s.height / 2 + 20 - h), s.stripY - s.height / 2 - 90)
+    let want = min(max(raw, s.stripY + s.height / 2 + 20 - h), s.stripY - s.height / 2 - 124)
     return raw + (want - raw) * pull
   }
   func canNudge(_ d: CGFloat) -> Bool { let was = offset; nudge += d; let now = offset; if now == was { nudge -= d }; return now != was }

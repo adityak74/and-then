@@ -23,6 +23,7 @@ struct ControlInfo: Identifiable { var id: String; var label: String; var shortc
   /// Menu-only commands are listed too, so an agent knows the shortcut.
   static let menu: [ControlInfo] = [
     ControlInfo(id: "drawer.open", label: "All Writing", shortcut: "cmd+L"), ControlInfo(id: "drawer.new", label: "New", shortcut: "cmd+N"),
+    ControlInfo(id: "side.strip", label: "Comic strip beside the page", shortcut: "opt+cmd+1"), ControlInfo(id: "side.story", label: "Story beside the page", shortcut: "opt+cmd+2"),
     ControlInfo(id: "strip.toggle", label: "Show or hide the comic strip", shortcut: "cmd+\\"), ControlInfo(id: "strip.draw", label: "Draw this beat", shortcut: "shift+cmd+D"), ControlInfo(id: "word.lookup", label: "Look up the word at the caret", shortcut: "cmd+D"),
     ControlInfo(id: "view.focus", label: "Focus", shortcut: "shift+cmd+F"), ControlInfo(id: "view.agent", label: "Agent view", shortcut: "shift+cmd+A"),
     ControlInfo(id: "history.open", label: "History", shortcut: "opt+cmd+H"), ControlInfo(id: "sync.now", label: "Save and sync", shortcut: "cmd+S"),
@@ -141,8 +142,15 @@ struct InGlass: ButtonStyle {
       if under { p.insertSublayer(n, at: 0) } else { p.insertSublayer(n, above: l) }
       added.append(n)
     }
-    func walk(_ l: CALayer) {
+    // A covered window may pick white lettering for its toolbar, which would vanish on the plain fill: give the glyphs that sit on glass their ink too.
+    var platters: [NSRect] = []
+    func look(_ x: NSView) { if String(describing: type(of: x)) == "NSToolbarPlatterView" { platters.append(x.convert(x.bounds, to: nil)) }; x.subviews.forEach(look) }
+    look(v)
+    let quiet = CGColor(gray: dark ? 1 : 0, alpha: v.window?.isMainWindow == true ? 0.86 : 0.45)
+    func walk(_ l: CALayer, _ onGlass: Bool = false) {
       if l.isHidden || l.opacity == 0 { return }
+      var onGlass = onGlass
+      if let x = l.delegate as? NSView, String(describing: type(of: x)) == "NSToolbarItemViewer" { let f = x.convert(x.bounds, to: nil); onGlass = platters.contains { $0.minX - 6 <= f.midX && f.midX <= $0.maxX + 6 } }
       let name = String(describing: type(of: l)), f = filters(l)
       if name.contains("Backdrop") || name.contains("Portal") {
         if f.contains("glass"), var p = l.superlayer {
@@ -154,16 +162,17 @@ struct InGlass: ButtonStyle {
         }
         l.isHidden = true; hidden.append(l); return
       }
-      if f.contains("vibrant") {
+      let glyph = onGlass && !(l.delegate is NSView) && l.contents != nil
+      if f.contains("vibrant") || glyph {
         if l.contents != nil, let p = l.superlayer {
           stand(l, in: p, under: false) { n in
             let m = CALayer(); m.frame = CGRect(origin: .zero, size: l.bounds.size); m.contents = l.contents; m.contentsScale = l.contentsScale; m.contentsGravity = l.contentsGravity; m.contentsRect = l.contentsRect; m.isGeometryFlipped = l.isGeometryFlipped
-            n.backgroundColor = ink; n.mask = m; n.opacity = l.opacity
+            n.backgroundColor = glyph ? quiet : ink; n.mask = m; n.opacity = l.opacity
           }
         }
         l.isHidden = true; hidden.append(l); return
       }
-      l.sublayers?.forEach(walk)
+      l.sublayers?.forEach { walk($0, onGlass) }
     }
     if let l = v.layer { walk(l) }
     v.cacheDisplay(in: v.bounds, to: r)
@@ -198,5 +207,12 @@ struct InGlass: ButtonStyle {
     if String(describing: type(of: v)) == "NSToolbarView" { return v }
     for s in v.subviews { if let f = find(s) { return f } }
     return nil
+  }
+}
+
+extension View {
+  /// Lines set large sit closer together than the app's typeface does by itself.
+  @ViewBuilder func large(_ size: CGFloat, _ paper: Paper) -> some View {
+    if paper != .office { lineSpacing(size * 0.12) } else if #available(macOS 26.0, *) { lineHeight(.multiple(factor: 1.18)) } else { self }
   }
 }

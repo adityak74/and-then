@@ -8,12 +8,14 @@ struct WritingSettings: View {
     @Bindable var p = model.prefs
     Form {
       LabeledContent("Page") { HStack { Text(p.paper.label); Button("Choose…") { model.window?.makeKeyAndOrderFront(nil); model.showing = .pages } } }
-      Picker("Font", selection: $p.face) { Text("The Page's Own").tag(""); Divider(); ForEach(["Charter-Roman", "Georgia", "TimesNewRomanPSMT", "HelveticaNeue", "Menlo-Regular"], id: \.self) { f in Text(NSFont(name: f, size: 12)?.familyName ?? f).tag(f) } }
+      Picker("Font", selection: $p.face) { Text("The Page's Own").tag(""); Divider(); ForEach(["AndThen-Regular", "Charter-Roman", "Georgia", "TimesNewRomanPSMT", "HelveticaNeue", "Menlo-Regular"], id: \.self) { f in Text(NSFont(name: f, size: 12)?.familyName ?? f).tag(f) } }
       LabeledContent("Text Size") { HStack { Slider(value: $p.textScale, in: 0.8...1.6, step: 0.1) { Text("Text Size") }.labelsHidden().frame(width: 180); Text(p.textScale, format: .percent.precision(.fractionLength(0))).monospacedDigit().foregroundStyle(.secondary) } }
       Toggle("Draw While I Write", isOn: $p.autoDraw)
       Text("After a pause, draws the passage you are writing while the strip is showing.").font(.callout).foregroundStyle(.secondary)
+      Toggle("Keep Track of the Story", isOn: $p.readAlong).onChange(of: p.readAlong) { _, v in model.story?.readsAlong = v }
+      Text("After a pause, your assistant reads what is new. People, places and open questions gather in Story.").font(.callout).foregroundStyle(.secondary)
       if p.paper == .typewriter { Toggle("Key and Bell Sounds", isOn: $p.sounds) }
-    }.formStyle(.grouped).onChange(of: p.face) { model.redress() }.onChange(of: p.textScale) { model.redress() }.frame(width: 520, height: 340)
+    }.formStyle(.grouped).onChange(of: p.face) { model.redress() }.onChange(of: p.textScale) { model.redress() }.frame(width: 520, height: 420)
   }
 }
 struct ModelSettingsView: View {
@@ -37,6 +39,7 @@ struct ModelSettingsView: View {
 struct SyncSettings: View {
   @Environment(AppModel.self) private var model
   @State private var signedIn = false
+  @State private var secret = ""
   @State private var busy = false
   @State private var error: String?
   var body: some View {
@@ -49,9 +52,9 @@ struct SyncSettings: View {
       }
       if p.sync == .drive {
         if signedIn { LabeledContent("Google Drive") { HStack { Text("Signed in"); Button("Sign Out") { model.signOutOfDrive(); signedIn = false } } } } else {
-          TextField("Client ID", text: $p.driveClient); SecureField("Client Secret", text: $p.driveSecret)
+          TextField("Client ID", text: $p.driveClient); SecureField("Client Secret", text: $secret)
           Text("Google asks each person to connect with their own free key. In [Google Cloud Console](https://console.cloud.google.com/apis/credentials), create an OAuth client of the type Desktop app, then paste its two values here.").font(.callout).foregroundStyle(.secondary)
-          HStack { Spacer(); if busy { ProgressView().controlSize(.small) }; Button("Sign In…") { signIn() }.disabled(p.driveClient.isEmpty || p.driveSecret.isEmpty || busy) }
+          HStack { Spacer(); if busy { ProgressView().controlSize(.small) }; Button("Sign In…") { signIn() }.disabled(p.driveClient.isEmpty || secret.isEmpty || busy) }
         }
       }
       if p.sync != .off {
@@ -59,10 +62,10 @@ struct SyncSettings: View {
       }
       if let e = error ?? model.syncError { Text(e).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true) }
       Text("Your writing is always on this Mac as plain text files. If two Macs change the same thing, both versions are kept.").font(.callout).foregroundStyle(.secondary)
-    }.formStyle(.grouped).frame(width: 520, height: 380).onAppear { signedIn = !p.driveClient.isEmpty && model.driveAuth().isSignedIn }
+    }.formStyle(.grouped).frame(width: 520, height: 380).task(id: p.sync) { guard p.sync == .drive, !p.driveClient.isEmpty else { return }; secret = p.driveSecret(); signedIn = model.driveAuth().isSignedIn }
   }
   private func choose() { let o = NSOpenPanel(); o.canChooseDirectories = true; o.canChooseFiles = false; o.canCreateDirectories = true; o.prompt = "Sync Here"; if o.runModal() == .OK, let u = o.url { model.prefs.syncFolder = u.path; model.sync(asked: false) } }
-  private func signIn() { busy = true; error = nil; Task { do { try await model.driveAuth().signIn(); signedIn = true; model.sync(asked: false) } catch { self.error = model.plain(error) }; busy = false } }
+  private func signIn() { busy = true; error = nil; Task { do { try model.prefs.setDriveSecret(secret); try await model.driveAuth().signIn(); signedIn = true; model.sync(asked: false) } catch { self.error = model.plain(error) }; busy = false } }
 }
 struct AgentSettings: View {
   static var tool: String {
