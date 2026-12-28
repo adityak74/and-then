@@ -106,7 +106,10 @@ final class Tool {
   func finish() -> (code: Int32, out: String, err: String) {
     try? stdin.fileHandleForWriting.close()
     let o = stdout.fileHandleForReading.readDataToEndOfFile(), e = stderr.fileHandleForReading.readDataToEndOfFile()
-    process.waitUntilExit()
+    // Not waitUntilExit(): on Swift's shared threads it can miss the exit and wait for ever.
+    let limit = Date().addingTimeInterval(20)
+    while process.isRunning, Date() < limit { usleep(5_000) }
+    guard !process.isRunning else { process.terminate(); return (-1, String(decoding: o, as: UTF8.self), "did not exit") }
     return (process.terminationStatus, String(decoding: o, as: UTF8.self), String(decoding: e, as: UTF8.self))
   }
 }

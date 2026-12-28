@@ -9,11 +9,13 @@ let package = Package(
     .target(name: "ATStore", dependencies: ["ATCore"]),
     .target(name: "ATStudio", dependencies: ["ATCore"]),
     .target(name: "ATBridge", dependencies: ["ATCore"]),
-    .executableTarget(name: "AndThen", dependencies: ["ATCore", "ATStore", "ATStudio", "ATBridge"]),
+    .target(name: "ATStory", dependencies: ["ATCore", "ATStudio"]),
+    .executableTarget(name: "AndThen", dependencies: ["ATCore", "ATStore", "ATStudio", "ATBridge", "ATStory"]),
     .executableTarget(name: "andthen-mcp", dependencies: ["ATCore", "ATBridge"]),
     .testTarget(name: "ATCoreTests", dependencies: ["ATCore"]),
     .testTarget(name: "ATStoreTests", dependencies: ["ATStore"]),
     .testTarget(name: "ATStudioTests", dependencies: ["ATStudio"], exclude: ["Fixtures"]),
+    .testTarget(name: "ATStoryTests", dependencies: ["ATStory"]),
     .testTarget(name: "ATBridgeTests", dependencies: ["ATBridge"]),
   ]
 )

@@ -99,3 +99,18 @@ Rules
 - The lens card: just under the passage, never takes keyboard focus. Esc closes. Goes away about 25 s after arriving unless hovered, or once ~40 characters are typed after it arrives. Cmd-0 recalls. Keep puts it in the margin; Insert (explicit only) puts text on a new line after the passage.
 - UI text is plain words, 11 pt or larger (system styles).
 - Turn off on the text view: inline predictions, text completion, Writing Tools.
+
+## The living story
+While the writer writes, the app comes to understand the piece: who is in it, where, what has happened, what is still unanswered. Nobody fills in forms. **The app never silently takes ownership of the author's imagination.**
+
+- `ATCore/Story.swift` is the fixed model. Every statement has a `Standing`: *established* (the writer's words say so; code checks the quote is in the draft), *inferred*, *open*, *possible*. A model may propose a standing but code decides: no verified quote, no "established". Only the writer moves an entry out of inferred or possible. Dismissed things are remembered and never offered again. Names and lines the writer edited are theirs.
+- It evolves: each settled beat is read once and yields changes (new element, new entry, answered question, changed relationship, clash), never a rewrite. If the words an entry rests on are edited out, it is marked "no longer on the page", not deleted.
+- **ATStory** module: `StoryStore` (load/save `story.json`), `StoryReader` (model calls through ATStudio, incremental), `StoryMerge` (pure, deterministic), `StoryModel` (@MainActor ObservableObject), `StoryView` (SwiftUI). The app hosts it with `StoryModel(folder:project:settings:)`, `model.textChanged(_:chapters:beats:)`, `model.settle(beat:)`, `StoryView(model:, show: (String) -> Void)` where `show` scrolls the draft to a quote.
+- Where it appears: the inspector on the right switches between **Strip** and **Story** (Cmd-Option-1 / Cmd-Option-2). When something new is noticed, a single quiet line appears at the foot of the page ("Unknown woman, new here"), and goes away by itself. It never covers text, never makes a sound, never takes focus.
+- Articles: people, claims, sources and open questions in place of characters and plot.
+- The mentor is part of this, never a separate chat: what is working (specific, with the quote), one question worth asking, clashes with both quotes, possibilities only when asked.
+- Panels take the look of people from confirmed or established entries only.
+- Agent tools: `get_story`, `suggest_for_story` {element?, kind?, name?, text, standing: inferred|open|possible, quote?}. Agents cannot establish, confirm or dismiss.
+
+## The typeface
+"And Then" is the app's own typeface: a text face for writing all day, with a faint memory of a broad pen. Built from source in `fonts/` by script, original outlines only. It is the default for writing on the Word Processor page and for large lines in the drawer, reels and first run; interface controls stay in the system font. Scripts it does not cover fall back as described above.
