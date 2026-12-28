@@ -61,11 +61,27 @@ Socket protocol: one JSON object per line. Request `{"id":1,"agent":"Codex","met
 
 Control ids (accessibilityIdentifier == id in `get_state.controls` == Agent-view label): `lens.pov lens.extend lens.factcheck lens.question lens.reader lens.ask`, `card.close card.keep card.insert`, `strip.toggle strip.draw strip.style strip.reel`, `drawer.open drawer.new drawer.row.<id>`, `editor.text editor.title`, `view.focus view.agent`, `history.open`, `sync.now`.
 
-## Look
-The question the window answers is "what did I just say, and what is next". No sidebar, no card grid, no toolbar of icons.
-- **Writing window**: text column (Charter 19 for story/article/script, Courier New 16 for screenplay), and to its right the strip: 3:4 comic panels standing beside the beat they draw, scrolling with it. Bottom edge: the lenses written out as quiet words with their number keys. They fade while typing.
-- **Light**: ground, ink and accent come from `MoodColors` of the panel for the current beat, animated over ~2 s. A new draft is plain; the page takes on the story's light as it is written. This is the one bold move; keep all else calm.
-- **The drawer** (home): unfinished work listed by its *last written line*, set very large, each trailing into a blinking caret, with its latest panels at the right edge in a short overlap, and "Mara and the kettle, 412 words, left in March". Clicking puts the caret right after that line. An unfinished piece can be played as a reel from here.
-- **Lens card**: appears just under the passage, inverted (ink ground, ground-coloured text), never takes keyboard focus. Esc closes. Goes away on its own ~25 s after arriving unless hovered, or once ~40 characters are typed after it arrives. Cmd-0 brings the last one back. Keep puts it in the margin; Insert (explicit only) puts text on a new line after the passage.
-- Respect Reduce Motion, both appearances, VoiceOver labels. UI text is sentence case, plain words, 12 pt or larger.
+## Look: desks
+Nostalgia for the places people first wrote, so anyone in the world can recognise one. On first run the app asks "Where did you first write?" and shows the desks as live miniatures; the choice changes in the View menu and Settings at any time, per person, not per piece. A desk is a complete, coherent room (window chrome, page, type, caret, lens bar, card, strip frame, drawer, sounds), never a colour theme over one layout.
+
+| id | Desk | What makes it |
+|---|---|---|
+| `office` (default) | Nineties office | Light grey bevelled chrome, a two-row toolbar with real raised buttons, a ruler with tab stops, white page on a grey workspace, a sunken status bar: Page 1, Ln 12, Col 40, words. Lenses are raised toolbar buttons with labels. Card: a small bevelled dialog. |
+| `bluescreen` | Blue screen | Full-window deep blue, light grey monospace text, bright white bold, no chrome except a bottom status line and a function-key strip (`1 View  2 Extend  3 Facts ...`). Block caret. Card: a double-line box drawn in characters. Drawer: a file list with highlight bar. |
+| `onebit` | One-bit desktop | Pure black and white 1984 desktop feel: dithered grey desktop, striped title bar, square close box, hard one-pixel frames, drop-shadow menus. Panels shown dithered to one bit until hovered. |
+| `typewriter` | Typewriter | The sheet rises behind a dark platen, the typing line stays at a fixed height, slightly uneven ink and weight per letter, a paper-guide scale. Margin bell and key sounds, off by default. Card: a slip of paper tucked in the carriage. |
+| `exercisebook` | School exercise book | Ruled lines the text sits exactly on, a red margin rule where notes live, a cover label for the title and subject. For everyone whose first writing app was a pencil. Drawer: a stack of covers. |
+
+Rules
+- Evoke the era with original drawing. No real product names, logos, icons or copied artwork.
+- The old look is the surface; the behaviour is modern: crisp Retina text, trackpad scrolling, undo, VoiceOver, resizing, full contrast. Old limits are never re-created as inconvenience.
+- The writing column and the strip beside it are in every desk, scroll-synchronised, and every control keeps its id, label and shortcut in every desk. Controls look pressable.
+- The story's light (`MoodColors`) now falls on what surrounds the page: workspace, desk surface, strip ground. `onebit` and `bluescreen` keep their fixed text colours; ink on page is always >= 7:1.
+- The world writes in every script: Arabic and Hebrew run right to left, and Devanagari, Bengali, Tamil, Thai, Chinese, Japanese, Korean and Cyrillic must look right in every desk. Use font cascades (a period face for Latin, a fitting system face for the rest) and never fake letter effects that break joined scripts. Word counts and beats must work for scripts without spaces. Models answer in the language of the draft.
+- Dark appearance: `bluescreen` and `typewriter` are already dark around the page; `office`, `onebit` and `exercisebook` get a night version that still reads as itself.
+
+What stays from the first design
+- The drawer's idea: unfinished work is listed by its *last written line* with a blinking caret after it, plus title, words and when it was left, and its latest panels. Each desk draws it its own way. Clicking puts the caret right after that line. A piece can be played as a reel from here.
+- The lens card: just under the passage, never takes keyboard focus. Esc closes. Goes away about 25 s after arriving unless hovered, or once ~40 characters are typed after it arrives. Cmd-0 recalls. Keep puts it in the margin; Insert (explicit only) puts text on a new line after the passage. Lens controls fade back while typing where the desk allows it.
+- Respect Reduce Motion, VoiceOver labels. UI text is sentence case, plain words, 12 pt or larger.
 - Turn off on the text view: inline predictions, text completion, Writing Tools.
