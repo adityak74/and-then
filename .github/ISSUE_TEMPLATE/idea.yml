@@ -1,0 +1,11 @@
+name: An idea
+description: Something that would help you keep writing
+labels: [idea]
+body:
+  - type: textarea
+    id: moment
+    attributes: { label: The moment, description: "What were you writing, and where did you get stuck or wish for something?" }
+    validations: { required: true }
+  - type: textarea
+    id: idea
+    attributes: { label: The idea }

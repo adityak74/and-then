@@ -6,10 +6,10 @@ cd "${0:A:h}/.."
 scratch=.build
 if (( $# )) && [[ $1 != -* ]]; then scratch=$1; shift; fi
 app="dist/And Then.app"
-version=0.1.0
+version=${ANDTHEN_VERSION:-0.1.0}
 
 swift build -c release --scratch-path "$scratch" "$@"
-bin=$(swift build -c release --scratch-path "$scratch" --show-bin-path)
+bin=$(swift build -c release --scratch-path "$scratch" "$@" --show-bin-path)
 
 work=$(mktemp -d "${TMPDIR:-/tmp}/andthen-bundle.XXXXXX")
 trap 'rm -rf "$work"' EXIT
