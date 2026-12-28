@@ -99,11 +99,12 @@ import UniformTypeIdentifiers
   @objc func bigger(_ s: Any?) { model.prefs.textScale = min(1.6, model.prefs.textScale + 0.1); model.redress() }
   @objc func smaller(_ s: Any?) { model.prefs.textScale = max(0.8, model.prefs.textScale - 0.1); model.redress() }
 
+  @objc func find(_ i: NSMenuItem) { model.editor.finder.act(i.tag) }
   func validateMenuItem(_ i: NSMenuItem) -> Bool {
     let writing = model.screen == .writing && model.showing == nil
     switch i.action {
     case #selector(beginAgain): return model.screen != .firstRun && model.showing == nil
-    case #selector(lens), #selector(lookUp), #selector(note), #selector(drawBeat), #selector(styles), #selector(reel), #selector(history): return writing
+    case #selector(lens), #selector(lookUp), #selector(note), #selector(drawBeat), #selector(styles), #selector(reel), #selector(history), #selector(find(_:)): return writing
     case #selector(recall): return writing && model.lastCard != nil
     case #selector(drawAll): i.title = model.undrawn.isEmpty ? "Draw Everything So Far" : "Draw Everything So Far (\(model.undrawn.count))"; return writing && !model.undrawn.isEmpty
     case #selector(stopDrawing): return model.queue != nil
@@ -139,7 +140,7 @@ import UniformTypeIdentifiers
     _ = menu("File", [kinds, item("Open…", #selector(AppDelegate.openFile), "o"), item("All Writing", #selector(AppDelegate.drawer), "l", id: "drawer.open"), line(), sys("Close", #selector(NSWindow.performClose(_:)), "w"),
       item("Save and Sync", #selector(AppDelegate.save), "s", id: "sync.now"), line(), item("History…", #selector(AppDelegate.history), "h", [.command, .option], id: "history.open")])
     let find = NSMenuItem(title: "Find", action: nil, keyEquivalent: ""); find.submenu = NSMenu()
-    let f = #selector(NSTextView.performFindPanelAction(_:))
+    let f = #selector(AppDelegate.find(_:))      // not the text view's own: with the cursor in the find field, Find Next must still mean the page
     for (t, k, m, g) in [("Find…", "f", NSEvent.ModifierFlags.command, 1), ("Find and Replace…", "f", [.command, .option], 12), ("Find Next", "g", .command, 2), ("Find Previous", "g", [.command, .shift], 3), ("Use Selection for Find", "e", .command, 7)] { find.submenu!.addItem(sys(t, f, k, m, tag: g)) }
     let spell = NSMenuItem(title: "Spelling", action: nil, keyEquivalent: ""); spell.submenu = NSMenu()
     spell.submenu!.addItem(sys("Check Now", #selector(NSText.checkSpelling(_:)), ";")); spell.submenu!.addItem(sys("Check While Typing", #selector(NSTextView.toggleContinuousSpellChecking(_:)))); spell.submenu!.addItem(sys("Smart Quotes", #selector(NSTextView.toggleAutomaticQuoteSubstitution(_:))))

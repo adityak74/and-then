@@ -16,15 +16,16 @@ struct PageChooser: View {
         Spacer(minLength: 20)
         Text(first ? "Where did you first write?" : "Choose a Page").font(.largeTitle.weight(.semibold))
         ScrollView(.horizontal) {
-          HStack(spacing: 28) {
+          // Each page has the whole width as its place and the places overlap, so wherever scrolling stops a page is in the middle.
+          HStack(spacing: w + 28 - g.size.width) {
             ForEach(Paper.offered) { p in
               PagePreview(paper: p, live: at == p).scaleEffect(k).frame(width: w, height: 480 * k)
                 .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous)).overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(.primary.opacity(0.1), lineWidth: 0.5))
-                .shadow(color: .black.opacity(at == p ? 0.18 : 0.06), radius: 18, y: 8).opacity(at == p ? 1 : 0.5).id(p)
-                .onTapGesture { withAnimation(Motion.room) { at = p } }.accessibilityAddTraits(.isButton)
+                .shadow(color: .black.opacity(at == p ? 0.18 : 0.06), radius: 18, y: 8).opacity(at == p ? 1 : 0.5)
+                .onTapGesture { withAnimation(Motion.room) { at = p } }.accessibilityAddTraits(.isButton).frame(width: g.size.width).id(p)
             }
           }.scrollTargetLayout().padding(.vertical, 36)
-        }.scrollIndicators(.never).scrollTargetBehavior(.viewAligned).scrollPosition(id: $at, anchor: .center).contentMargins(.horizontal, (g.size.width - w) / 2, for: .scrollContent).frame(height: 480 * k + 72)
+        }.scrollIndicators(.never).scrollTargetBehavior(.viewAligned).scrollPosition(id: $at).frame(height: 480 * k + 72).id(g.size.width)
         Text((at ?? .office).label).font(.title2.weight(.semibold)).contentTransition(.opacity)
         Text((at ?? .office).memory).font(.title3).foregroundStyle(.secondary).padding(.top, 2)
         if Paper.offered.count > 1 { HStack(spacing: 8) { ForEach(Paper.offered) { p in Circle().fill(.primary.opacity(at == p ? 0.75 : 0.2)).frame(width: 7, height: 7) } }.padding(.top, 18).accessibilityHidden(true) }

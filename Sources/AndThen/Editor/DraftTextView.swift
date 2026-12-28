@@ -19,6 +19,8 @@ final class DraftTextView: NSTextView {
   var draft: DraftLayoutManager { layoutManager as! DraftLayoutManager }
   let caret = CaretView()
   var onEscape: (() -> Bool)?
+  /// The tag of a Find menu item, or nil to close.
+  var onFind: ((Int?) -> Void)?
   var onFiles: (([URL]) -> Bool)?
   var keepInView: ((NSRange) -> Bool)?
 
@@ -30,7 +32,7 @@ final class DraftTextView: NSTextView {
 
   func furnish() {
     isRichText = false; importsGraphics = false; allowsUndo = true
-    usesFindBar = true; isIncrementalSearchingEnabled = true
+    usesFindPanel = true
     isAutomaticQuoteSubstitutionEnabled = true
     isAutomaticDashSubstitutionEnabled = false; isAutomaticTextReplacementEnabled = false; isAutomaticSpellingCorrectionEnabled = false
     isAutomaticTextCompletionEnabled = false; isAutomaticLinkDetectionEnabled = false; isAutomaticDataDetectionEnabled = false
@@ -45,7 +47,9 @@ final class DraftTextView: NSTextView {
     addSubview(caret)
   }
   override func complete(_ sender: Any?) {}
-  override func cancelOperation(_ sender: Any?) { if onEscape?() != true, let s = enclosingScrollView, s.isFindBarVisible { s.isFindBarVisible = false } }
+  /// The app has a find bar of its own: the system's opens at the very top, behind the toolbar.
+  override func performFindPanelAction(_ sender: Any?) { if let t = (sender as? NSMenuItem)?.tag { onFind?(t) } }
+  override func cancelOperation(_ sender: Any?) { if onEscape?() != true { onFind?(nil) } }
   override func scrollRangeToVisible(_ range: NSRange) { if keepInView?(range) != true { super.scrollRangeToVisible(range) } }
   override func becomeFirstResponder() -> Bool { let r = super.becomeFirstResponder(); if r { caret.active = true }; return r }
   override func resignFirstResponder() -> Bool { let r = super.resignFirstResponder(); if r { caret.active = false }; return r }

@@ -80,7 +80,9 @@ struct Slot: Identifiable, Equatable {
     let caret = min(1, max(0, g.caret.midY / max(1, g.textEnd)))
     let f: CGFloat = most >= h ? (y < h / 2 ? y / h : y > most - h / 2 ? 1 - (most - y) / h : 0.5) : { let share = most / h; return caret * (1 - share) + (most > 0 ? y / most : 0) * share }()
     let raw = strip(at: y + h * f) - h * f
-    return min(max(0, kept(raw, y, h) + nudge), max(0, height - h))
+    // While the page itself fits the window, the strip moves only as far as its own last panel needs.
+    let whole = max(0, height - h), own = min(whole, max(0, (slots.last.map { $0.stripY + $0.height / 2 + 90 } ?? 0) - h))
+    return min(max(0, kept(raw, y, h) + nudge), own + (whole - own) * min(1, most / h))
   }
   /// The panel of the beat being written.
   var active: Slot? { let c = geometry.caret.midY; return slots.last { $0.kind != .end && $0.top <= c && c <= $0.bottom + 90 } }

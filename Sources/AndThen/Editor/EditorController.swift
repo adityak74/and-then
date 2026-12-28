@@ -13,6 +13,8 @@ import SwiftUI
   var textEnd: CGFloat = 0         // bottom of the last line
   var caret = CGRect.zero
   var rtl = false
+  /// Height of the find bar while it is open.
+  var find: CGFloat = 0
   /// Goes up whenever text may have moved.
   var layout = 0
 }
@@ -23,6 +25,7 @@ import SwiftUI
   let scroll = DraftScrollView()
   let view: DraftTextView
   let undo = UndoManager()
+  let finder = Finder()
   private let storage = NSTextStorage(), layout = DraftLayoutManager()
   private(set) var paper: Paper, kind: WorkKind = .story
   private(set) var spec: TextSpec
@@ -48,9 +51,10 @@ import SwiftUI
     storage.delegate = self; view.delegate = self
     view.furnish()
     scroll.documentView = view; scroll.hasVerticalScroller = true; scroll.scrollerStyle = .overlay; scroll.autohidesScrollers = true
-    scroll.drawsBackground = false; scroll.automaticallyAdjustsContentInsets = false; scroll.findBarPosition = .aboveContent
+    scroll.drawsBackground = false; scroll.automaticallyAdjustsContentInsets = false;
     scroll.contentView.postsBoundsChangedNotifications = true
     scroll.arrange = { [weak self] s in self?.arrange(s) }
+    finder.editor = self; view.onFind = { [weak self] in self?.finder.act($0) }
     NotificationCenter.default.addObserver(forName: NSView.boundsDidChangeNotification, object: scroll.contentView, queue: nil) { [weak self] _ in
       MainActor.assumeIsolated { guard let self else { return }; let y = self.scroll.contentView.bounds.minY; if self.geometry.scrollY != y { self.geometry.scrollY = y; self.onScroll?() } }
     }
@@ -66,7 +70,7 @@ import SwiftUI
   // MARK: Loading and dressing
 
   func load(_ text: String, kind: WorkKind, caret: Int?) {
-    loading = true
+    loading = true; finder.close(focus: false)
     self.kind = kind
     _ = Fonts.read(text)
     respec(restyle: false)
@@ -108,7 +112,8 @@ import SwiftUI
   }
   func paint(_ c: PageColors) {
     layout.colors = c
-    view.selectedTextAttributes = [.backgroundColor: (paper == .onebit ? c.ink : c.accent).mix(c.page, 0.72).ns]
+    layout.selection = (paper == .onebit ? c.ink : c.accent).mix(c.page, paper == .bluescreen ? 0.55 : 0.72)
+    view.selectedTextAttributes = [.backgroundColor: layout.selection.ns]
     view.placeCaret(); view.needsDisplay = true
   }
   private var focusOn = false
@@ -134,7 +139,7 @@ import SwiftUI
     let col = max(220, min(spec.column, size.width - left - right - (tight ? 32 : 40))).rounded(.down)
     let w = col + left + right, x = ((size.width - w) / 2).rounded(.down)
     let a = geometry.rtl && paper == .exercisebook ? right : left
-    let top: CGFloat = paper == .typewriter ? max(topInset, pin(size.height) - p.top) : topInset + 12
+    let top: CGFloat = paper == .typewriter ? max(topInset, pin(size.height) - p.top) : topInset + 12 + geometry.find
     let bottom = paper == .typewriter ? size.height - pin(size.height) : max(120, size.height * 0.42)
     if view.textContainer!.size.width != col { view.textContainer!.size = NSSize(width: col, height: CGFloat.greatestFiniteMagnitude) }
     sheetTop = top
@@ -151,6 +156,13 @@ import SwiftUI
   }
   private var arranged = NSSize.zero, settling = Date.distantFuture   // until a piece has settled in its window, the caret is kept in the middle
   /// The fixed height of the typing line on the typewriter.
+  /// The page begins below the find bar while it is open. Further down, the words stay where they are.
+  func makeRoom(forFind h: CGFloat) {
+    guard h != geometry.find else { return }
+    let was = scroll.contentView.bounds.minY, d = paper == .typewriter ? 0 : h - geometry.find
+    geometry.find = h; arrange(scroll.contentView.bounds.size)
+    if was > 1 { scrollTo(was + d) }
+  }
   func pin(_ h: CGFloat) -> CGFloat { (h * 0.6).rounded() }
 
   /// Reads positions back from the layout. Cheap: one line lookup, never a full pass.
@@ -216,7 +228,7 @@ import SwiftUI
       scrollTo(c.minY - (last ? pin(h) : min(pin(h), h * 0.36)))
       return true
     }
-    let top = topInset + 28, bottom: CGFloat = 120
+    let top = topInset + 28 + geometry.find, bottom: CGFloat = 120
     if c.minY < y + top { scrollTo(c.minY - top - spec.line) } else if c.maxY > y + h - bottom { scrollTo(c.maxY - h + bottom) }
     return true
   }

@@ -67,11 +67,12 @@ struct PageView: View {
       MarginMarks()
       if paper == .typewriter, model.turning == nil { PlatenLayer() }
       Aside()
-      TopFade()
+      TopFade(height: paper == .bluescreen ? 64 : 88)
       if paper.hasRuler { RulerLayer() }
       if let t = model.turning { TurnView(turn: t).id(t.id) }
       BottomFade().frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
       CardLayer()
+      FindBar(finder: model.editor.finder)
       VStack(spacing: 8) {
         Spacer()
         if model.needs != nil { NeedsCard().transition(.scale(scale: 0.95, anchor: .bottom).combined(with: .opacity)) }

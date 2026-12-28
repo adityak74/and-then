@@ -4,6 +4,7 @@ import AppKit
 final class DraftLayoutManager: NSLayoutManager, NSLayoutManagerDelegate {
   var line: CGFloat = 28, baseline: CGFloat = 20
   var colors = PageColors()
+  var selection = RGB.white
   /// The typed page varies its ink very slightly, but only for unjoined Latin type set in this face.
   var unevenFace: String?
   /// Characters to keep at full strength in focus mode; everything else is dimmed.
@@ -32,6 +33,11 @@ final class DraftLayoutManager: NSLayoutManager, NSLayoutManagerDelegate {
   override func processEditing(for s: NSTextStorage, edited mask: NSTextStorageEditActions, range: NSRange, changeInLength delta: Int, invalidatedRange: NSRange) {
     super.processEditing(for: s, edited: mask, range: typed ?? range, changeInLength: delta, invalidatedRange: NSUnionRange(invalidatedRange, range))
     typed = nil
+  }
+
+  /// Without the cursor on the page the system paints selections grey, and pale letters on it cannot be read. Ours stay the page's own.
+  override func fillBackgroundRectArray(_ r: UnsafePointer<NSRect>, count n: Int, forCharacterRange c: NSRange, color: NSColor) {
+    selection.ns.set(); super.fillBackgroundRectArray(r, count: n, forCharacterRange: c, color: selection.ns)
   }
 
   override func drawGlyphs(forGlyphRange r: NSRange, at origin: NSPoint) {

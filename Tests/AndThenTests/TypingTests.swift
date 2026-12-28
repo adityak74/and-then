@@ -97,3 +97,26 @@ private let drafts: [(name: String, kind: WorkKind, text: String)] = [
     #expect(seen == [NSRange(location: 5, length: 1), NSRange(location: 6, length: 1)])
   }
 }
+
+@MainActor @Suite(.serialized) struct FindTests {
+  private func desk(_ t: String) -> (EditorController, Finder) {
+    let e = EditorController(paper: .office, scale: 1, face: ""); e.load(t, kind: .story, caret: 0); e.undo.removeAllActions(); return (e, e.finder)
+  }
+  @Test func goesRoundWithoutMindingCapitalsOrAccents() {
+    let (e, f) = desk("Café one, cafe two.\n\nCAFÉ three.")
+    f.text = "cafe"
+    #expect(f.found.map(\.location) == [0, 10, 21])
+    f.next(); #expect(e.view.selectedRange() == NSRange(location: 0, length: 4) && f.at == 0)
+    f.next(); f.next(); #expect(f.at == 2)
+    f.next(); #expect(f.at == 0)
+    f.previous(); #expect(f.at == 2)
+    f.text = "tea"; #expect(f.found.isEmpty && f.at == nil)
+  }
+  @Test func replacingAllIsOneUndo() {
+    let t = "a cat, a cat.\n\nCat.", (e, f) = desk(t)
+    e.undo.groupsByEvent = false
+    f.text = "cat"; f.with = "catcat"; f.replaceAll()
+    #expect(e.text == "a catcat, a catcat.\n\ncatcat.")
+    e.undo.undo(); #expect(e.text == t)
+  }
+}
