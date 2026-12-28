@@ -60,7 +60,7 @@ private struct PieceRow: View {
       HStack(alignment: .center, spacing: 28) {
         VStack(alignment: .leading, spacing: first ? 14 : 10) {
           (Text(piece.lastLine.isEmpty ? "" : piece.lastLine + "\u{2009}") + Text(Image(nsImage: PieceRow.caret(size, block: paper == .bluescreen))).foregroundColor((paper == .bluescreen || paper == .onebit ? own.ink : own.accent).color.opacity(caretOn && !p.finished ? 1 : 0)).baselineOffset(-size * 0.14))
-            .font(paper.voice(size)).foregroundStyle(own.ink.color).lineSpacing(size * 0.12).lineLimit(4).reading(piece.lastLine)
+            .font(paper.voice(size)).foregroundStyle(own.ink.color).large(size, paper).lineLimit(4).reading(piece.lastLine)
           if let n = piece.next { Text("And then: \(n)").font(paper.voice(16).italic()).foregroundStyle(own.faint.color).lineLimit(2).reading(n) }
           HStack(spacing: 0) {
             Text(p.title).fontWeight(.semibold).foregroundStyle(own.ink.color).lineLimit(1).layoutPriority(0)

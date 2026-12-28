@@ -50,7 +50,7 @@ enum Paper: String, CaseIterable, Identifiable {
     let script = kind == .screenplay
     var name: String, size: CGFloat, line: CGFloat, column: CGFloat
     switch self {
-    case .office: (name, size, line, column) = script ? ("CourierNewPSMT", 17, 25, 620) : (Fonts.own, Fonts.own.hasPrefix("Charter") ? 18.5 : 19, 29, 624)
+    case .office: (name, size, line, column) = script ? ("CourierNewPSMT", 17, 25, 620) : (Fonts.own, 18, 27, 612)
     case .exercisebook: (name, size, line, column) = script ? ("Noteworthy-Light", 19, 33, 610) : ("Noteworthy-Light", 20.5, 34, 600)
     case .bluescreen: (name, size, line, column) = ("Menlo-Regular", 16, 24, 656)
     case .typewriter: (name, size, line, column) = ("Courier", 18, 28, 650)

@@ -1,4 +1,5 @@
 import ATCore
+import ATStore
 import Foundation
 import Observation
 
@@ -18,6 +19,8 @@ enum SyncChoice: String, CaseIterable { case off, folder, drive }
   @ObservationIgnored var playable: [String] { didSet { store.set(playable, forKey: "playable") } }
   var stripOn: Bool { didSet { store.set(stripOn, forKey: "stripOn") } }
   var autoDraw: Bool { didSet { store.set(autoDraw, forKey: "autoDraw") } }
+  /// Whether the story is read along after a pause.
+  var readAlong: Bool { didSet { store.set(readAlong, forKey: "readAlong") } }
   var sounds: Bool { didSet { store.set(sounds, forKey: "sounds") } }
   var textScale: Double { didSet { store.set(textScale, forKey: "textScale") } }
   var face: String { didSet { store.set(face, forKey: "face") } }
@@ -25,7 +28,6 @@ enum SyncChoice: String, CaseIterable { case off, folder, drive }
   var sync: SyncChoice { didSet { store.set(sync.rawValue, forKey: "sync") } }
   var syncFolder: String { didSet { store.set(syncFolder, forKey: "syncFolder") } }
   var driveClient: String { didSet { store.set(driveClient, forKey: "driveClient") } }
-  var driveSecret: String { didSet { store.set(driveSecret, forKey: "driveSecret") } }
   var lastSync: Date? { didSet { store.set(lastSync, forKey: "lastSync") } }
   @ObservationIgnored let modelBox: Locked<ModelSettings>
 
@@ -35,7 +37,7 @@ enum SyncChoice: String, CaseIterable { case off, folder, drive }
       for b in ATPaths.root.standardizedFileURL.path.utf8 { h = h &* 33 &+ UInt64(b) }
       store = UserDefaults(suiteName: "andthen.test.\(String(h, radix: 36))") ?? .standard
     } else { store = .standard }
-    store.register(defaults: ["stripOn": true, "autoDraw": true, "textScale": 1.0])
+    store.register(defaults: ["stripOn": true, "autoDraw": true, "readAlong": true, "textScale": 1.0])
     paper = Paper(rawValue: store.string(forKey: "paper") ?? "") ?? .office
     chosenPaper = store.bool(forKey: "chosenPaper")
     let past = store.bool(forKey: "chosenPaper")
@@ -43,14 +45,31 @@ enum SyncChoice: String, CaseIterable { case off, folder, drive }
     if s == .drawing { s = .going } else if s == .eyes { s = .done }   // closed in the middle: pick up from the writing
     step = s
     asked = store.integer(forKey: "beginningAsked"); taught = store.stringArray(forKey: "taught") ?? []; playable = store.stringArray(forKey: "playable") ?? []
-    stripOn = store.bool(forKey: "stripOn"); autoDraw = store.bool(forKey: "autoDraw"); sounds = store.bool(forKey: "sounds")
+    stripOn = store.bool(forKey: "stripOn"); autoDraw = store.bool(forKey: "autoDraw"); readAlong = store.bool(forKey: "readAlong"); sounds = store.bool(forKey: "sounds")
     textScale = store.double(forKey: "textScale"); face = store.string(forKey: "face") ?? ""
     let m = store.data(forKey: "model").flatMap { try? JSONDecoder().decode(ModelSettings.self, from: $0) } ?? ModelSettings()
     model = m; modelBox = Locked(m)
     sync = SyncChoice(rawValue: store.string(forKey: "sync") ?? "") ?? .off
     syncFolder = store.string(forKey: "syncFolder") ?? ""
-    driveClient = store.string(forKey: "driveClient") ?? ""; driveSecret = store.string(forKey: "driveSecret") ?? ""
+    driveClient = store.string(forKey: "driveClient") ?? ""
     lastSync = store.object(forKey: "lastSync") as? Date
+  }
+
+  /// Runs with ANDTHEN_HOME keep their secrets apart from the person's own.
+  static func keychain(_ what: String) -> Keychain { Keychain(service: (isTest ? "And Then Test " : "And Then ") + what) }
+  @ObservationIgnored private var secret: (client: String, value: String)?
+  /// The client secret lives in the keychain, and is read only when Google Drive is used. One left in the settings by an earlier version is moved.
+  func driveSecret() -> String {
+    if let s = secret, s.client == driveClient { return s.value }
+    guard !driveClient.isEmpty else { return "" }
+    if let old = store.string(forKey: "driveSecret"), !old.isEmpty { do { try setDriveSecret(old) } catch { return old } }
+    let v = ((try? Prefs.keychain("Google Client").get(driveClient)) ?? nil) ?? ""
+    secret = (driveClient, v)
+    return v
+  }
+  func setDriveSecret(_ v: String) throws {
+    try Prefs.keychain("Google Client").set(v, for: driveClient)
+    secret = (driveClient, v); store.removeObject(forKey: "driveSecret")
   }
 
   /// Agents keep the colour they were first given.

@@ -237,6 +237,15 @@ private func alive(_ marker: String) async -> Bool { (try? await CommandRunner.r
 }
 
 @Suite struct ReelTests {
+  @Test func latinCaptionsUseTheAppsOwnTypeface() throws {
+    let fonts = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../Resources/Fonts").standardizedFileURL
+    for n in ["Regular", "Bold"] { CTFontManagerRegisterFontsForURL(fonts.appendingPathComponent("AndThen-\(n).ttf") as CFURL, .process, nil) }
+    #expect(Words.font(for: "Chuyện cũ, đã qua.", size: 40, bold: false).0.fontName == "AndThen-Regular")
+    #expect(Words.font(for: "The last ferry", size: 40, bold: true).0.fontName == "AndThen-Bold")
+    #expect(Words.font(for: "Последний паром", size: 40, bold: false).0.fontName == "Charter-Roman")
+    #expect(Words.font(for: "Το τελευταίο πλοίο", size: 40, bold: false).0.fontName == "Charter-Roman")
+    #expect(Words.font(for: "最後の船", size: 40, bold: false).0.fontName == "HiraMinProN-W3")
+  }
   @Test func writesAPlayableSilentFilm() async throws {
     let dir = try CommandRunner.scratchFolder(); defer { try? FileManager.default.removeItem(at: dir) }
     let out = dir.appendingPathComponent("new/reel.mp4"), panel = try ArtTests.fixture("ink")

@@ -2,7 +2,9 @@ import AppKit
 import ATBridge
 import ATCore
 import ATStore
+import ATStory
 import ATStudio
+import Combine
 import SwiftUI
 
 struct CardState: Identifiable {
@@ -69,7 +71,12 @@ struct Presence: Equatable { var name: String; var doing: String; var at = Date(
   /// Who Ask Anything goes to; empty means the writer's own assistant.
   var askTo = ""
   var notices: [Notice] = []
-  var side = InspectorSide.strip
+  var side = InspectorSide.strip { didSet { prefs.store.set(side.rawValue, forKey: "side") } }
+  var story: StoryModel?
+  var noticed: StoryModel.Notice?
+  @ObservationIgnored var storyWatch: AnyCancellable?
+  @ObservationIgnored var touched: [NSRange] = []
+  @ObservationIgnored var shown = false
   var foot: Whisper?
   /// The line left for next time, shown until the first keystroke.
   var greeting: String?
@@ -118,6 +125,7 @@ struct Presence: Equatable { var name: String; var doing: String; var at = Date(
     editor = EditorController(paper: prefs.paper, scale: prefs.textScale, face: prefs.face)
     screen = prefs.chosenPaper && prefs.step != .page ? .drawer : .firstRun
     palette.turn(to: prefs.paper)
+    side = InspectorSide(rawValue: prefs.store.string(forKey: "side") ?? "") ?? .strip
     strip.geometry = editor.geometry
     strip.spanOf = { [editor] r in editor.span(r) }
     strip.caption = { [prefs] _ in prefs.paper.voiceNS(16) }
@@ -163,7 +171,7 @@ struct Presence: Equatable { var name: String; var doing: String; var at = Date(
     after("sync", 4) { [weak self] in self?.sync(asked: false) }
   }
   func stop() {
-    flush(); rememberPlace()
+    flush(); rememberPlace(); endStory()
     lensTask?.cancel(); drawTask?.cancel(); triesTask?.cancel(); reelTask?.cancel()
     server?.stop(); guardian.end()
   }
@@ -181,6 +189,7 @@ struct Presence: Equatable { var name: String; var doing: String; var at = Date(
       panels = try store.panels(of: id); notes = try store.notes(of: id)
       project = p; lastDisk = t; greeting = p.finished ? nil : NextLine.of(notes)
       beats = []; chapters = []; matches = [:]; stale = []; refused = []; words = 0
+      beginStory(p)
       editor.load(t, kind: p.kind, caret: caret)
       // A small piece is read at once so nothing jumps; a long one is read in the background.
       if t.utf16.count < 60_000 { let s = AppModel.study(t, p.kind, panels); take(s) } else { study() }
@@ -201,7 +210,7 @@ struct Presence: Equatable { var name: String; var doing: String; var at = Date(
     closeCard(); lensTask?.cancel(); word = nil; leaving = nil; needs = nil; foot = nil; greeting = nil; edits = 0; savedEdits = 0; askedAt = -1; asking = nil; openNote = nil; pointers = []
     for t in ["study", "quiet", "settled", "pause", "longPause", "whisper", "eyes", "eyesEnd", "word"] { timers[t]?.cancel(); timers[t] = nil }
     drawTask?.cancel(); queue = nil; jobs = []
-    project = nil
+    endStory(); project = nil
     strip.set([])
   }
   func showDrawer() {
@@ -229,7 +238,7 @@ struct Presence: Equatable { var name: String; var doing: String; var at = Date(
     do {
       guard var p = try store.projects().first(where: { $0.id == id }) else { return }
       f(&p); try store.save(p)
-      if project?.id == id { project = p }
+      if project?.id == id { project = p; story?.project = p }
       if let i = pieces.firstIndex(where: { $0.id == id }) { pieces[i].project = p }
     } catch { say(plain(error)) }
   }
@@ -287,13 +296,15 @@ struct Presence: Equatable { var name: String; var doing: String; var at = Date(
     func move(_ x: NSRange) -> NSRange { EditorController.shift(x, at: r.location, old: old, new: r.length) ?? NSRange(location: r.location, length: 0) }
     for i in beats.indices where NSMaxRange(beats[i].range) >= r.location { beats[i].range = move(beats[i].range) }
     for i in jobs.indices { jobs[i].range = move(jobs[i].range) }
+    for i in touched.indices { touched[i] = move(touched[i]) }
+    touch(r, delta)
     if card != nil { card!.range = move(card!.range); if card!.arrived != nil, delta > 0 { card!.typed += delta; if card!.typed >= 40, !cardHovered { closeCard() } } }
     if word != nil { word!.range = move(word!.range); word!.typed += max(0, delta); if word!.typed >= 40, !cardHovered { closeWord() } }
     beginningHeard(delta)
     if delta > 0, r.length < 3 { hush(); if prefs.paper == .typewriter, prefs.sounds { typed() } }
     if !saveDue { saveDue = true; after("save", 0.2) { [weak self] in self?.save() } }
     after("study", beats.count > 200 ? 0.8 : 0.35) { [weak self] in self?.study() }
-    after("settled", 2) { [weak self] in guard let self, let p = self.project else { return }; self.emit(.textSettled, ["id": p.id, "words": String(self.words)]); self.adoptTitle() }
+    after("settled", 2) { [weak self] in guard let self, let p = self.project else { return }; self.emit(.textSettled, ["id": p.id, "words": String(self.words)]); self.adoptTitle(); self.settleStory(paused: true) }
     after("quiet", 8) { [weak self] in self?.autoDraw() }
     after("sync", 20) { [weak self] in self?.sync(asked: false) }
   }
@@ -355,6 +366,7 @@ struct Presence: Equatable { var name: String; var doing: String; var at = Date(
   func take(_ s: Study) {
     chapters = s.chapters; beats = s.beats; matches = s.matches; stale = s.stale; words = s.words
     restrip(); shine(); marks()
+    story?.textChanged(String(editor.text), chapters: s.chapters, beats: s.beats); settleStory(paused: false)
   }
   private func adoptTitle() {
     guard let p = project, p.title == p.kind.untitled, let h = editor.text.prefix(300).split(separator: "\n").first, h.hasPrefix("# "), h.count > 3 else { return }

@@ -77,7 +77,8 @@ struct Styler {
   // MARK: Markdown
 
   private static let inline: [(NSRegularExpression, Int)] = [
-    (try! NSRegularExpression(pattern: #"(?<![\\*\w])(\*\*|__)(?=\S)(.+?)(?<=\S)\1(?!\w)"#), 0),
+    (try! NSRegularExpression(pattern: #"(?<![\\*\w])(\*\*\*)(?=[^\s*])(.+?)(?<=[^\s*])\1(?![*\w])"#), 4),
+    (try! NSRegularExpression(pattern: #"(?<![\\*\w])(\*\*|__)(?=[^\s*])(.+?)(?<=\S)\1(?![*\w])"#), 0),
     (try! NSRegularExpression(pattern: #"(?<![\\*_\w])([*_])(?![\s*_])(.+?)(?<![\s*_\\])\1(?![*_\w])"#), 1),
     (try! NSRegularExpression(pattern: #"\[([^\]\n]+)\](\([^)\n]+\))"#), 2),
     (try! NSRegularExpression(pattern: #"`([^`\n]+)`"#), 3),
@@ -117,12 +118,12 @@ struct Styler {
         func dim(_ r: NSRange) { t.addAttribute(.role, value: Role.mark.rawValue, range: r) }
         let full = at(0)
         switch what {
-        case 0, 1:
+        case 0, 1, 4:
           let k = m.range(at: 1).length, inner = at(2)
           t.enumerateAttribute(.font, in: inner) { v, r, _ in
-            if let f = v as? NSFont { t.addAttribute(.font, value: what == 1 ? Fonts.italic(f) : f.fontName == spec.font.fontName ? spec.bold : Fonts.bold(f), range: r) }
+            if let f = v as? NSFont { t.addAttribute(.font, value: what == 1 ? Fonts.italic(f) : what == 4 ? Fonts.italic(Fonts.bold(f)) : f.fontName == spec.font.fontName ? spec.bold : Fonts.bold(f), range: r) }
           }
-          if what == 0 { t.addAttribute(.role, value: Role.bright.rawValue, range: inner) }
+          if what != 1 { t.addAttribute(.role, value: Role.bright.rawValue, range: inner) }
           dim(NSRange(location: full.location, length: k)); dim(NSRange(location: NSMaxRange(full) - k, length: k))
         case 2:
           t.addAttribute(.role, value: Role.accent.rawValue, range: at(1))

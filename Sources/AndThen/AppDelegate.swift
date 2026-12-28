@@ -86,6 +86,7 @@ import UniformTypeIdentifiers
   @objc func recall(_ s: Any?) { model.recallCard() }
   @objc func note(_ s: Any?) { model.startAsking(.note) }
   @objc func strip(_ s: Any?) { model.toggleStrip() }
+  @objc func beside(_ s: NSMenuItem) { if let i = InspectorSide(rawValue: s.representedObject as? String ?? "") { model.show(i) } }
   @objc func drawBeat(_ s: Any?) { model.drawBeat(model.caretBeat) }
   @objc func drawAll(_ s: Any?) { model.confirmDrawEverything() }
   @objc func stopDrawing(_ s: Any?) { model.stopDrawing() }
@@ -106,7 +107,8 @@ import UniformTypeIdentifiers
     case #selector(recall): return writing && model.lastCard != nil
     case #selector(drawAll): i.title = model.undrawn.isEmpty ? "Draw Everything So Far" : "Draw Everything So Far (\(model.undrawn.count))"; return writing && !model.undrawn.isEmpty
     case #selector(stopDrawing): return model.queue != nil
-    case #selector(strip): i.title = model.prefs.stripOn ? "Hide Comic Strip" : "Show Comic Strip"; return writing
+    case #selector(strip): i.title = model.stripShown ? "Hide Comic Strip" : "Show Comic Strip"; return writing
+    case #selector(beside): i.state = model.prefs.stripOn && i.representedObject as? String == model.side.rawValue ? .on : .off; return writing && model.prefs.step == .done
     case #selector(focus): i.state = model.focusMode ? .on : .off; return writing
     case #selector(agentView): i.state = model.agentView ? .on : .off
     case #selector(page): i.state = i.representedObject as? String == model.prefs.paper.rawValue ? .on : .off; return model.screen != .firstRun
@@ -147,7 +149,7 @@ import UniformTypeIdentifiers
     let pages = NSMenuItem(title: "Page", action: nil, keyEquivalent: ""); pages.submenu = NSMenu()
     for p in Paper.offered { pages.submenu!.addItem(item(p.label, #selector(AppDelegate.page), obj: p.rawValue)) }
     pages.submenu!.addItem(line()); pages.submenu!.addItem(item("Choose a Page…", #selector(AppDelegate.choosePage)))
-    _ = menu("View", [pages, line(), item("Bigger Text", #selector(AppDelegate.bigger), "+"), item("Smaller Text", #selector(AppDelegate.smaller), "-"), line(), item("Focus", #selector(AppDelegate.focus), "f", [.command, .shift], id: "view.focus"), item("Agent View", #selector(AppDelegate.agentView), "a", [.command, .shift], id: "view.agent"), line(), sys("Enter Full Screen", #selector(NSWindow.toggleFullScreen(_:)), "f", [.command, .control])])
+    _ = menu("View", [pages, line()] + InspectorSide.allCases.enumerated().map { i, s in item(s.menuTitle, #selector(AppDelegate.beside), "\(i + 1)", [.command, .option], id: "side.\(s.rawValue)", obj: s.rawValue) } + [line(), item("Bigger Text", #selector(AppDelegate.bigger), "+"), item("Smaller Text", #selector(AppDelegate.smaller), "-"), line(), item("Focus", #selector(AppDelegate.focus), "f", [.command, .shift], id: "view.focus"), item("Agent View", #selector(AppDelegate.agentView), "a", [.command, .shift], id: "view.agent"), line(), sys("Enter Full Screen", #selector(NSWindow.toggleFullScreen(_:)), "f", [.command, .control])])
     NSApp.windowsMenu = menu("Window", [sys("Minimize", #selector(NSWindow.performMiniaturize(_:)), "m"), sys("Zoom", #selector(NSWindow.performZoom(_:))), line(), sys("Bring All to Front", #selector(NSApplication.arrangeInFront(_:)))])
     NSApp.helpMenu = menu("Help", [item("Show the Beginning Again", #selector(AppDelegate.beginAgain))])
     return bar

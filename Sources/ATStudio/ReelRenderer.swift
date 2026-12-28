@@ -201,11 +201,12 @@ enum Words {
   }
 
   /// A bookish face for each script, all of them part of macOS. The system fills in for the rest.
-  private static func font(for text: String, size: Double, bold: Bool) -> (NSFont, String?) {
+  static func font(for text: String, size: Double, bold: Bool) -> (NSFont, String?) {
     var count: [String: Int] = [:]
     for u in text.unicodeScalars where u.properties.isAlphabetic {
       let s: String
       switch u.value {
+      case 0x0370...0x052F, 0x1C80...0x1C8F, 0x1F00...0x1FFF, 0x2DE0...0x2DFF, 0xA640...0xA69F: s = "gr"      // Greek and Cyrillic
       case 0x0590...0x05FF: s = "he"
       case 0x0600...0x08FF, 0xFB50...0xFDFF, 0xFE70...0xFEFF: s = "ar"
       case 0x0900...0x097F: s = "hi"
@@ -226,13 +227,14 @@ enum Words {
     }
     var script = count.max { ($0.value, $0.key) < ($1.value, $1.key) }?.key ?? "la"
     if script == "zh", count["ja"] != nil { script = "ja" }
+    let own = NSFont(name: "AndThen-Regular", size: 12) != nil && NSFont(name: "AndThen-Bold", size: 12) != nil      // the app's own typeface, where it is registered
     let faces: [String: (String, String)] = [
-      "la": ("Charter-Roman", "Charter-Bold"), "he": ("NewPeninimMT", "NewPeninimMT-Bold"), "ar": ("GeezaPro", "GeezaPro-Bold"), "hi": ("KohinoorDevanagari-Regular", "KohinoorDevanagari-Semibold"),
+      "la": own ? ("AndThen-Regular", "AndThen-Bold") : ("Charter-Roman", "Charter-Bold"), "gr": ("Charter-Roman", "Charter-Bold"), "he": ("NewPeninimMT", "NewPeninimMT-Bold"), "ar": ("GeezaPro", "GeezaPro-Bold"), "hi": ("KohinoorDevanagari-Regular", "KohinoorDevanagari-Semibold"),
       "bn": ("KohinoorBangla-Regular", "KohinoorBangla-Semibold"), "pa": ("MuktaMahee-Regular", "MuktaMahee-Bold"), "gu": ("KohinoorGujarati-Regular", "KohinoorGujarati-Bold"),
       "ta": ("TamilSangamMN", "TamilSangamMN-Bold"), "te": ("KohinoorTelugu-Regular", "KohinoorTelugu-Semibold"), "kn": ("NotoSansKannada-Regular", "NotoSansKannada-Bold"),
       "ml": ("MalayalamSangamMN", "MalayalamSangamMN-Bold"), "th": ("Thonburi", "Thonburi-Bold"), "ja": ("HiraMinProN-W3", "HiraMinProN-W6"), "ko": ("AppleMyungjo", "AppleSDGothicNeo-Bold"), "zh": ("STSongti-SC-Regular", "STSongti-SC-Bold")]
     let name = faces[script].map { bold ? $0.1 : $0.0 } ?? ""
     let f = NSFont(name: name, size: size) ?? NSFont.systemFont(ofSize: size, weight: bold ? .semibold : .regular)
-    return (f, script == "la" ? nil : script == "zh" && text.unicodeScalars.contains(where: { "這個們說來時後對開關門見長風".unicodeScalars.contains($0) }) ? "zh-Hant" : script)
+    return (f, script == "la" || script == "gr" ? nil : script == "zh" && text.unicodeScalars.contains(where: { "這個們說來時後對開關門見長風".unicodeScalars.contains($0) }) ? "zh-Hant" : script)
   }
 }

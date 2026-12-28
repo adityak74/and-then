@@ -26,24 +26,27 @@ extension AppModel {
   var undrawn: [Beat] { beats.filter { matches[$0.id] == nil && !drawn(by: $0) } }
   private func drawn(by b: Beat) -> Bool { jobs.contains { NSLocationInRange($0.range.location, b.range) } }
 
-  func toggleStrip() { withAnimation(Motion.room) { prefs.stripOn.toggle() } }
+  /// Hides whatever stands beside the page, or brings it back.
+  func toggleInspector() { withAnimation(Motion.room) { prefs.stripOn.toggle() } }
+  var stripShown: Bool { prefs.stripOn && side == .strip }
+  func toggleStrip() { if stripShown { toggleInspector() } else { show(.strip) } }
 
   /// Draws the beat being written, after a pause, and only if it has something to show.
   func autoDraw() {
-    guard prefs.step == .done, prefs.stripOn, prefs.autoDraw, screen == .writing, !focusMode, jobs.isEmpty, queue == nil, NSApp.isActive || Prefs.isTest,
+    guard prefs.step == .done, stripShown, prefs.autoDraw, screen == .writing, !focusMode, jobs.isEmpty, queue == nil, NSApp.isActive || Prefs.isTest,
           let b = caretBeat, matches[b.id] == nil, Beats.words(b.text) >= 40, !refused.contains(b.text.hashValue) else { return }
     drawTask = Task { do { _ = try await draw(b) } catch { if !(error is CancellationError) { refused.insert(b.text.hashValue) } } }
   }
   /// What the writer asks for with a button. Drawing the same beat again replaces its panel.
   func drawBeat(_ b: Beat?, style: PanelStyle? = nil) {
     guard let b else { say("Write a few lines first. A panel draws what is already on the page."); return }
-    if !prefs.stripOn { toggleStrip() }
+    if !stripShown { show(.strip) }
     Task { do { _ = try await draw(b, style: style) } catch { if !(error is CancellationError) { say(plain(error)) } } }
   }
   func drawEverything() {
     let todo = undrawn.map(\.text)
     guard !todo.isEmpty else { say("Everything so far is drawn."); return }
-    if !prefs.stripOn { toggleStrip() }
+    if !stripShown { show(.strip) }
     queue = (0, todo.count)
     drawTask?.cancel()
     drawTask = Task {
@@ -66,7 +69,7 @@ extension AppModel {
     jobs.append(job); restrip()
     defer { jobs.removeAll { $0.id == job.id }; if project?.id == p.id { restrip() } }
     do {
-      let r = try await studio.draw(beat: b, project: p, before: before(b.range.location), style: style ?? p.style)
+      let r = try await studio.draw(beat: b, project: withCast(p), before: before(b.range.location), style: style ?? p.style)
       try Task.checkCancellation()
       jobs.removeAll { $0.id == job.id }
       place(r.panel, for: b, in: p.id, cast: r.cast)
@@ -106,10 +109,10 @@ extension AppModel {
     tries = (1...3).map { StyleTry(style: all[(i + $0) % all.count]) }
     showing = .styles(b)
     triesTask?.cancel()
-    let studio = self.studio, before = before(b.range.location)
+    let studio = self.studio, before = before(b.range.location), cast = withCast(p)
     triesTask = Task {
       await withTaskGroup(of: (PanelStyle, Result<(Panel, [CastEntry]), Error>).self) { g in
-        for t in tries { g.addTask { do { let r = try await studio.draw(beat: b, project: p, before: before, style: t.style); return (t.style, .success((r.panel, r.cast))) } catch { return (t.style, .failure(error)) } } }
+        for t in tries { g.addTask { do { let r = try await studio.draw(beat: b, project: cast, before: before, style: t.style); return (t.style, .success((r.panel, r.cast))) } catch { return (t.style, .failure(error)) } } }
         for await (s, r) in g {
           guard !Task.isCancelled, let k = tries.firstIndex(where: { $0.style == s }) else { continue }
           withAnimation(Motion.quick) { switch r { case .success(let v): tries[k].panel = v.0; case .failure(let e): tries[k].error = plain(e) } }

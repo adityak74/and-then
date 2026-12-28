@@ -5,7 +5,7 @@ import SwiftUI
 
 extension AppModel {
   private func digest(_ s: String) -> String { var h: UInt64 = 5381; for b in s.utf8 { h = h &* 33 &+ UInt64(b) }; return String(h, radix: 36) }
-  func driveAuth() -> DriveAuth { DriveAuth(clientID: prefs.driveClient, clientSecret: prefs.driveSecret, openURL: { u in DispatchQueue.main.async { NSWorkspace.shared.open(u) } }) }
+  func driveAuth() -> DriveAuth { DriveAuth(clientID: prefs.driveClient, clientSecret: prefs.driveSecret(), openURL: { u in DispatchQueue.main.async { NSWorkspace.shared.open(u) } }, keychain: Prefs.keychain("Google Drive")) }
   private func remote() throws -> (RemoteStore, URL)? {
     switch prefs.sync {
     case .off: return nil
@@ -24,6 +24,7 @@ extension AppModel {
   /// Never holds up writing: everything happens elsewhere and failures are one plain line in Settings and the menu.
   func sync(asked: Bool) {
     if asked { flush() }
+    story?.flush()
     guard !syncing else { return }
     let r: (RemoteStore, URL)
     do { guard let x = try remote() else { if asked { say("Saved.") }; return }; r = x } catch { syncError = plain(error); if asked { say(plain(error)) }; return }
@@ -46,10 +47,11 @@ extension AppModel {
   private func pulled(_ ids: [String]) {
     guard !ids.isEmpty else { return }
     refreshPieces()
+    if let p = project, ids.contains(p.id) { story?.reload() }
     guard let p = project, ids.contains(p.id), edits == savedEdits else { return }
     saver.sync {}
     guard let t = try? store.text(of: p.id) else { return }
-    if let fresh = try? store.projects().first(where: { $0.id == p.id }) { project = fresh }
+    if let fresh = try? store.projects().first(where: { $0.id == p.id }) { project = fresh; story?.project = fresh }
     panels = (try? store.panels(of: p.id)) ?? panels; notes = (try? store.notes(of: p.id)) ?? notes
     if t != editor.text { let y = editor.scroll.contentView.bounds.minY; editor.load(t, kind: p.kind, caret: editor.view.selectedRange().location); editor.scrollTo(y); editor.paint(palette.c); lastDisk = t }
     study()

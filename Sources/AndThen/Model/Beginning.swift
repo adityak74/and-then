@@ -83,7 +83,7 @@ extension AppModel {
   private func drawFirst() {
     guard let b = beats.last(where: { Beats.words($0.text) >= 40 }) ?? caretBeat else { return }
     prefs.step = .drawing
-    withAnimation(Motion.room) { prefs.stripOn = true }
+    show(.strip)
     whisper("Drawing what you wrote. Keep going.", for: nil)
     drawTask = Task {
       do {
@@ -121,14 +121,14 @@ extension AppModel {
     if foot?.text.hasPrefix("Press Command-") == true || foot?.text.hasPrefix("Command-") == true { unwhisper() }
   }
   private func teach() {
-    guard !taughtNow, foot == nil, card == nil, word == nil, jobs.isEmpty, let p = passage() else { return }
+    guard !taughtNow, foot == nil, storyLine == nil, card == nil, word == nil, jobs.isEmpty, let p = passage() else { return }
     if fresh(.factcheck), p.text.range(of: #"\b(1[0-9]{3}|20[0-9]{2})\b|\b[0-9][0-9.,]* ?(%|percent|million|billion|km|miles|metres|meters)"#, options: .regularExpression) != nil { hint(.factcheck, "Press Command-3 to check that against real sources."); return }
     if fresh(.pov), words > 120 { hint(.pov, "Press Command-1 to see this through someone else’s eyes."); return }
     if fresh(.reader), words > 400 { hint(.reader, "Press Command-5 to hear from someone reading this for the first time."); return }
     if fresh(.extend), words > 200, p.text.count < 120 { hint(.extend, "Press Command-2 to stay in this moment a little longer.") }
   }
   func longPause() {
-    guard prefs.step == .done, screen == .writing, !taughtNow, foot == nil, card == nil, word == nil, fresh(.question), words > 60, NSApp.isActive || Prefs.isTest else { return }
+    guard prefs.step == .done, screen == .writing, !taughtNow, foot == nil, storyLine == nil, card == nil, word == nil, fresh(.question), words > 60, NSApp.isActive || Prefs.isTest else { return }
     hint(.question, "Press Command-4 for one question about this.")
   }
   private func fresh(_ l: Lens) -> Bool { !prefs.taught.contains(l.rawValue) }
@@ -136,7 +136,7 @@ extension AppModel {
 
   /// A chapter with enough panels says so once.
   private func offerReel() {
-    guard foot == nil, card == nil, let p = project, let b = caretBeat else { return }
+    guard foot == nil, storyLine == nil, card == nil, let p = project, let b = caretBeat else { return }
     let key = "\(p.id)#\(b.chapter)"
     guard !prefs.playable.contains(key), beats.filter({ $0.chapter == b.chapter && matches[$0.id] != nil }).count >= 5 else { return }
     prefs.playable.append(key)
