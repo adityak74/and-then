@@ -1,0 +1,114 @@
+<p align="center">
+  <img src="docs/images/logo.png" width="128" height="128" alt="And Then icon: a moonlit comic panel beside a blank one holding a text cursor">
+</p>
+<h1 align="center">And Then</h1>
+<p align="center"><b>A Mac writing app that listens.</b><br>It never finishes your sentence. It asks what happens next, and draws what you wrote.</p>
+<p align="center">
+  <a href="https://github.com/adityak74/and-then/releases/latest/download/And-Then.dmg"><b>Download for macOS</b></a>
+  &nbsp;·&nbsp; <a href="#using-it">Using it</a>
+  &nbsp;·&nbsp; <a href="docs/AGENTS-GUIDE.md">For agents</a>
+  &nbsp;·&nbsp; <a href="#build-it-yourself">Build it</a>
+</p>
+<p align="center">
+  <a href="https://github.com/adityak74/and-then/actions/workflows/build.yml"><img src="https://github.com/adityak74/and-then/actions/workflows/build.yml/badge.svg" alt="Build status"></a>
+  <a href="https://github.com/adityak74/and-then/releases/latest"><img src="https://img.shields.io/github/v/release/adityak74/and-then?label=release" alt="Latest release"></a>
+  <img src="https://img.shields.io/badge/macOS-14%2B-black" alt="macOS 14 or later">
+</p>
+
+![The writing window: a story on the left, a card showing the same moment through the mother's eyes, and a comic panel of the scene on the right](docs/images/lens.png)
+
+Most writing tools with AI race you to the end of the paragraph. And Then does the opposite. You write; it reads along. Ask for another point of view, a fact check or a question, and the answer comes on a card that goes away again. Nothing is ever typed into your draft for you.
+
+Beside the text, your story appears as a comic strip, a panel for each passage, captioned with your own words. The last panel is always empty.
+
+## What it does
+
+**Lenses.** Press a key for a second pair of eyes on the passage you are in.
+
+| Key | |
+|---|---|
+| ⌘1 | The same moment through someone else's eyes |
+| ⌘2 | Three directions it could go, a sentence each |
+| ⌘3 | Fact check, with sources |
+| ⌘4 | One question that opens the scene up |
+| ⌘5 | Where a first reader leaned in, and where they drifted |
+| ⌘K | Ask anything |
+| ⌘D | Look up a word, offline |
+
+**The strip.** Panels are drawn from what is on the page, never from what might come next, in six styles. A chapter with panels can play as a short vertical film.
+
+![The six drawing styles](docs/samples/styles.jpg)
+
+**The story.** Beside the strip, And Then keeps track of the people, places, events and open questions in what you have written. What the text says, what it only suggests and what is merely possible are kept apart, and two passages that disagree are pointed out. You confirm, correct or dismiss any of it. It reads as you write, using your own model; turn it off under Settings › Writing.
+
+**The drawer.** Unfinished pieces are listed by the last line you wrote, with the cursor waiting after it.
+
+![The drawer, listing unfinished pieces by their last line](docs/images/drawer.png)
+
+**Safe by habit.** Drafts are plain Markdown and Fountain files, saved a moment after you type, with snapshots you can go back to. Force-quit it mid-sentence and the sentence is still there. Sync through any cloud folder or Google Drive; if two devices disagree, you keep both versions.
+
+**Every script.** Arabic and Hebrew run right to left. Hindi, Thai, Chinese, Japanese and Korean are set in fonts that suit them, and the answers come back in the language you are writing in.
+
+**Its own typeface.** *And Then* was drawn for this app: every letter comes in at the top left and leaves at the bottom right, like a line being carried on.
+
+![The And Then typeface](docs/samples/type-specimen.png)
+
+## Install
+
+1. [Download And-Then.dmg](https://github.com/adityak74/and-then/releases/latest/download/And-Then.dmg) and drag **And Then** to Applications. It runs on Apple silicon and Intel Macs with macOS 14 or later.
+2. The app is not notarized by Apple yet, so macOS will refuse to open it the first time. Try to open it once, then go to **System Settings › Privacy & Security**, scroll down and click **Open Anyway**. You only do this once.
+3. The lenses and drawings use a model you already have. Install [Claude Code](https://code.claude.com/docs/en/setup) and sign in with your own Claude account, or choose Codex or any command of your own in Settings. Writing, snapshots and the dictionary work without any of this.
+
+## Using it
+
+The first run is one question, "Where did you first write?", and then a blank page. Write about something that happened today, and stop when you like. At around forty words your first panel appears; it takes about a minute.
+
+**What leaves your Mac.** Your drafts stay on your Mac unless you turn on sync. When you use a lens, or a panel is drawn, the passage and some of the text around it go to the model you chose, under your own account. Panels are drawn as you write while the strip is showing, and the story is read as you write; you can turn off either in Settings. The app runs your own signed-in command line tool and never sees your password or tokens. It has no accounts and no analytics.
+
+## Working with agents
+
+Any MCP client can read along, leave notes in the margin, propose edits, supply artwork and answer questions you ask from inside the app. It needs no screen control. No agent can write into the draft: a proposal waits in the margin until you accept it.
+
+```sh
+claude mcp add --scope user and-then -- "/Applications/And Then.app/Contents/MacOS/andthen-mcp"
+```
+
+There is also a command line tool, and hooks that run your scripts when something happens. See the [guide for agents](docs/AGENTS-GUIDE.md).
+
+## Where it stands
+
+This is an early version. It is good enough to write in, and these parts are not finished:
+
+- **Living Story** is new. It sometimes states as fact something the text only suggests; dismiss it and it stays dismissed.
+- **More pages**: Exercise Book, Typewriter, Blue Screen and One Bit are being polished. For now there is Word Processor.
+- **Google Drive sign-in** needs your own OAuth client ID and has only been tested against a stand-in. A synced folder is the simpler choice.
+- Drawings sometimes get a face or a hand wrong. Draw the panel again.
+
+## Build it yourself
+
+You need the Xcode Command Line Tools with a macOS 26 SDK. There are no other dependencies.
+
+```sh
+git clone https://github.com/adityak74/and-then.git
+cd and-then
+scripts/test.sh      # run the tests
+scripts/bundle.sh    # dist/And Then.app
+scripts/dmg.sh       # dist/And-Then.dmg
+```
+
+| Folder | |
+|---|---|
+| `Sources/AndThen` | The app: SwiftUI and AppKit |
+| `Sources/ATCore` | Shared types, splitting text into passages, the dictionary |
+| `Sources/ATStore` | Files, snapshots, sync |
+| `Sources/ATStudio` | Lenses, panels, films |
+| `Sources/ATBridge`, `Sources/andthen-mcp` | The agent socket, MCP server and command line tool |
+| `fonts` | The typeface, built from source |
+
+The thinking behind it is in [docs/DESIGN.md](docs/DESIGN.md). To release a version, push a tag such as `v0.1.0`; GitHub builds the DMG and publishes it.
+
+## Credits
+
+[Klee One](https://github.com/fontworks-fonts/Klee) and Nanum Pen Script, under the SIL Open Font License. The dictionary is built from [Open English WordNet](https://en-word.net) (CC BY 4.0), derived from Princeton WordNet. Their licences ship inside the app.
+
+And Then is an independent project. It is not made or endorsed by Anthropic, OpenAI or Apple.
