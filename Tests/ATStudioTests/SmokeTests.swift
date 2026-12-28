@@ -8,6 +8,9 @@ private let sh = URL(fileURLWithPath: "/bin/sh")
 private func message(_ body: () throws -> Void) -> String { do { try body(); return "" } catch { return error.localizedDescription } }
 private func alive(_ marker: String) async -> Bool { (try? await CommandRunner.run(URL(fileURLWithPath: "/usr/bin/pgrep"), ["-f", marker]))?.status == 0 }
 
+/// A length of sleep nobody else is using, so two test runs on one Mac never see each other's processes.
+private func nap(_ seconds: Int) -> String { "sleep \(seconds).\(ProcessInfo.processInfo.processIdentifier)\(UInt32.random(in: 100_000...999_999))" }
+
 @Suite struct RunnerTests {
   @Test func echoesInputInAnEmptyFolder() async throws {
     let r = try await CommandRunner.run(sh, ["-c", "cat; ls -A | wc -l; echo oops >&2; exit 3"], stdin: Data("héllo\n".utf8))
@@ -20,21 +23,21 @@ private func alive(_ marker: String) async -> Bool { (try? await CommandRunner.r
     #expect(try await CommandRunner.run(URL(fileURLWithPath: "/usr/bin/true"), [], stdin: big, timeout: 10).status == 0)   // input nobody reads
   }
   @Test func timeoutKills() async throws {
-    let t = Date()
-    await #expect(throws: CommandFailure.timedOut) { try await CommandRunner.run(sh, ["-c", "trap '' TERM; sleep 47.113; sleep 47.113"], timeout: 0.4) }
+    let t = Date(), nap = nap(47)
+    await #expect(throws: CommandFailure.timedOut) { try await CommandRunner.run(sh, ["-c", "trap '' TERM; \(nap); \(nap)"], timeout: 0.4) }
     #expect(-t.timeIntervalSinceNow < 4)
-    #expect(await !alive("sleep 47.113"))
+    #expect(await !alive(nap))
   }
   @Test func cancellingKillsTheCommandAndItsChildren() async throws {
-    let task = Task { try await CommandRunner.run(sh, ["-c", "sleep 48.227 & sleep 48.227; echo done"], timeout: 60) }
-    for _ in 0..<50 where await !alive("sleep 48.227") { try await Task.sleep(nanoseconds: 50_000_000) }
+    let nap = nap(48), task = Task { try await CommandRunner.run(sh, ["-c", "\(nap) & \(nap); echo done"], timeout: 60) }
+    for _ in 0..<50 where await !alive(nap) { try await Task.sleep(nanoseconds: 50_000_000) }
     let t = Date(); task.cancel()
     await #expect(throws: CancellationError.self) { try await task.value }
     #expect(-t.timeIntervalSinceNow < 3)
-    #expect(await !alive("sleep 48.227"))
+    #expect(await !alive(nap))
   }
   @Test func leftoverChildrenDoNotHoldTheAnswer() async throws {
-    let t = Date(), r = try await CommandRunner.run(sh, ["-c", "sleep 49.331 & echo hi"], timeout: 20)
+    let t = Date(), r = try await CommandRunner.run(sh, ["-c", "\(nap(49)) & echo hi"], timeout: 20)
     #expect(r.output == "hi\n" && -t.timeIntervalSinceNow < 4)
   }
   @Test func missingCommand() async {

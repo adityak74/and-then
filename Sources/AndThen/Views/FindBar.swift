@@ -94,7 +94,7 @@ struct FindBar: View {
       VStack(spacing: 6) {
         HStack(spacing: 8) {
           Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
-          TextField("Find", text: $finder.text).textFieldStyle(.plain).focused($field, equals: 1).onSubmit { NSEvent.modifierFlags.contains(.shift) ? finder.previous() : finder.next(); field = 1 }.accessibilityIdentifier("find.text")
+          TextField("Find", text: $finder.text).textFieldStyle(.plain).focused($field, equals: 1).onSubmit { NSEvent.modifierFlags.contains(.shift) ? finder.previous() : finder.next(); field = 1 }.accessibilityLabel("Find").accessibilityIdentifier("find.text")
           if !finder.text.isEmpty { Text(said).font(.callout).monospacedDigit().foregroundStyle(.secondary).fixedSize().accessibilityIdentifier("find.count") }
           HStack(spacing: 2) {
             Button { finder.previous() } label: { Image(systemName: "chevron.left") }.help("Find Previous").accessibilityLabel("Find Previous").accessibilityIdentifier("find.previous")
@@ -106,7 +106,7 @@ struct FindBar: View {
         if finder.replacing {
           HStack(spacing: 8) {
             Image(systemName: "pencil").foregroundStyle(.secondary).accessibilityHidden(true)
-            TextField("Replace With", text: $finder.with).textFieldStyle(.plain).focused($field, equals: 2).onSubmit { finder.replace(); field = 2 }.accessibilityIdentifier("find.with")
+            TextField("Replace With", text: $finder.with).textFieldStyle(.plain).focused($field, equals: 2).onSubmit { finder.replace(); field = 2 }.accessibilityLabel("Replace With").accessibilityIdentifier("find.with")
             Group {
               Button("Replace") { finder.replace() }.accessibilityIdentifier("find.replace")
               Button("All") { finder.replaceAll() }.help("Replace All").accessibilityLabel("Replace All").accessibilityIdentifier("find.all")

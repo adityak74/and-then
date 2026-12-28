@@ -70,7 +70,7 @@ enum Paper: String, CaseIterable, Identifiable {
     return TextSpec(paper: self, font: font, line: line, column: column, pads: pads, mono: font.isFixedPitch)
   }
 
-  func colors(mood: String?, dark: Bool) -> PageColors {
+  func colors(mood: String?, dark: Bool, strong: Bool = false) -> PageColors {
     let m = MoodColors(mood: mood, dark: dark)
     let glow = RGB(m.accent), lit = mood != nil
     var c = PageColors()
@@ -94,6 +94,10 @@ enum Paper: String, CaseIterable, Identifiable {
     c.ink = c.ink.readable(on: c.page, 7)
     c.faint = self == .onebit ? c.ink : c.ink.mix(c.page, 0.42).readable(on: c.page, 4.6)
     c.accent = self == .onebit ? c.ink : (lit ? glow : dark || self == .bluescreen ? RGB(hex: 0x7FB2FF) : RGB(hex: 0x0A60D0)).readable(on: c.page, 4.6)
+    if strong {   // Increase Contrast: quiet words as dark as the others need to be, lines one can see.
+      c.roomInk = on; c.roomFaint = c.roomFaint.readable(on: c.room, 7); c.roomAccent = c.roomAccent.readable(on: c.room, 7)
+      c.faint = c.faint.readable(on: c.page, 7); c.accent = c.accent.readable(on: c.page, 7); c.rule = c.rule.readable(on: c.page, 3); c.margin = c.margin.readable(on: c.page, 3)
+    }
     if self != .bluescreen { c.bright = c.ink }
     if self != .exercisebook { c.margin = c.accent }
     c.body = self == .typewriter ? (lit ? RGB(hex: 0x1B1C1E).mix(glow, 0.08) : RGB(hex: 0x1D1E20)) : lit ? glow.mix(dark ? .black : .white, dark ? 0.45 : 0.12) : RGB(hex: 0x3E6A86)

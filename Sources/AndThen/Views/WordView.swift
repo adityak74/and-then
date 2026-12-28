@@ -11,7 +11,7 @@ struct WordView: View {
         Text(word.entry?.word ?? word.shown).font(model.palette.paper.voice(26)).lineLimit(1)
         if let s = word.entry?.sound { Text(s).font(.body).foregroundStyle(.secondary).lineLimit(1) }
         Spacer(minLength: 8)
-        Button { model.closeWord() } label: { Image(systemName: "xmark").font(.caption.weight(.semibold)).foregroundStyle(.secondary) }.buttonStyle(InGlass(pad: 8)).control("card.close", "Close", "esc")
+        Button { model.closeWord() } label: { Image.named("xmark", "Close").font(.caption.weight(.semibold)).foregroundStyle(.secondary) }.buttonStyle(InGlass(pad: 8)).control("card.close", "Close", "esc")
       }.padding(.leading, 20).padding(.trailing, 10).padding(.top, 12)
       let words = meanings.padding(.horizontal, 20).padding(.top, 6).padding(.bottom, 14)
       ViewThatFits(in: .vertical) { words; ScrollView { words } }

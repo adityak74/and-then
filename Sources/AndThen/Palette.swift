@@ -15,10 +15,13 @@ import SwiftUI
   @ObservationIgnored private var timer: Timer?
   @ObservationIgnored var onTick: (() -> Void)?
 
+  static var strong: Bool { NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast }
+
   init(paper: Paper, mood: String? = nil, dark: Bool = false) {
     self.paper = paper; self.mood = mood; self.dark = dark
-    let now = paper.colors(mood: mood, dark: dark)
+    let now = paper.colors(mood: mood, dark: dark, strong: Palette.strong)
     from = now; to = now; c = now
+    NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.jump() } }
   }
 
   func turn(to paper: Paper) { guard paper != self.paper else { return }; self.paper = paper; jump() }
@@ -26,7 +29,7 @@ import SwiftUI
   func light(_ mood: String?, over seconds: Double = 2) {
     guard mood != self.mood else { return }
     self.mood = mood
-    let goal = paper.colors(mood: mood, dark: dark)
+    let goal = paper.colors(mood: mood, dark: dark, strong: Palette.strong)
     guard goal != to else { return }
     if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion { jump(); return }
     from = c; to = goal; began = CACurrentMediaTime(); length = seconds
@@ -35,7 +38,7 @@ import SwiftUI
       RunLoop.main.add(t, forMode: .common); timer = t
     }
   }
-  private func jump() { timer?.invalidate(); timer = nil; to = paper.colors(mood: mood, dark: dark); from = to; c = to; onTick?() }
+  private func jump() { timer?.invalidate(); timer = nil; to = paper.colors(mood: mood, dark: dark, strong: Palette.strong); from = to; c = to; onTick?() }
   private func step() {
     let t = min(1, (CACurrentMediaTime() - began) / length), e = t * t * (3 - 2 * t)
     c = from.mix(to, e)

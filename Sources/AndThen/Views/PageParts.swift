@@ -86,7 +86,7 @@ struct PagePreview: View {
   static let size = CGSize(width: 760, height: 480)
   private static let sample = "The kettle had been on for an hour before Mara noticed the second cup. She had put it there herself, the way she always did in October."
   var body: some View {
-    let dark = scheme == .dark, colors = paper.colors(mood: nil, dark: dark), spec = paper.text(kind: .story, scale: 1.1, face: "")
+    let dark = scheme == .dark, colors = paper.colors(mood: nil, dark: dark, strong: Palette.strong), spec = paper.text(kind: .story, scale: 1.1, face: "")
     let top: CGFloat = paper == .typewriter ? 90 : paper.hasRuler ? 48 : 30
     let col: CGFloat = 520, w = col + spec.pads.left * 0.8 + spec.pads.right * 0.8, x = (PagePreview.size.width - w) / 2
     let f = SheetFrame(sheet: CGRect(x: x, y: top, width: w, height: 900), textX: x + spec.pads.left * 0.8, textY: top + (paper == .exercisebook ? spec.line * 2 : 40), column: col)

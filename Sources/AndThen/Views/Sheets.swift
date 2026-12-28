@@ -11,9 +11,11 @@ struct PageChooser: View {
   @State private var at: Paper?
   var body: some View {
     GeometryReader { g in
-      let w = min(first ? 640 : 520, g.size.width - 160, (g.size.height - 260) * 760 / 480), k = w / PagePreview.size.width
+      // Everything but the card keeps its height; in a low window the card and the gaps around it give way.
+      let low = g.size.height < 620, gap: CGFloat = low ? 14 : 36, rest: CGFloat = (first ? 256 : 222) + gap * 2
+      let w = max(200, min(first ? 640 : 520, g.size.width - 160, (g.size.height - rest) * 760 / 480)), k = w / PagePreview.size.width
       VStack(spacing: 0) {
-        Spacer(minLength: 20)
+        Spacer(minLength: low ? 8 : 20)
         Text(first ? "Where did you first write?" : "Choose a Page").font(.largeTitle.weight(.semibold))
         ScrollView(.horizontal) {
           // Each page has the whole width as its place and the places overlap, so wherever scrolling stops a page is in the middle.
@@ -22,16 +24,16 @@ struct PageChooser: View {
               PagePreview(paper: p, live: at == p).scaleEffect(k).frame(width: w, height: 480 * k)
                 .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous)).overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(.primary.opacity(0.1), lineWidth: 0.5))
                 .shadow(color: .black.opacity(at == p ? 0.18 : 0.06), radius: 18, y: 8).opacity(at == p ? 1 : 0.5)
-                .onTapGesture { withAnimation(Motion.room) { at = p } }.accessibilityAddTraits(.isButton).frame(width: g.size.width).id(p)
+                .onTapGesture { withAnimation(Motion.still ? nil : Motion.room) { at = p } }.accessibilityAddTraits(at == p ? [.isButton, .isSelected] : .isButton).frame(width: g.size.width).id(p)
             }
-          }.scrollTargetLayout().padding(.vertical, 36)
-        }.scrollIndicators(.never).scrollTargetBehavior(.viewAligned).scrollPosition(id: $at).frame(height: 480 * k + 72).id(g.size.width)
+          }.scrollTargetLayout().padding(.vertical, gap)
+        }.scrollIndicators(.never).scrollClipDisabled().scrollTargetBehavior(.viewAligned).scrollPosition(id: $at).frame(height: 480 * k + gap * 2).id(g.size.width)
         Text((at ?? .office).label).font(.title2.weight(.semibold)).contentTransition(.opacity)
         Text((at ?? .office).memory).font(.title3).foregroundStyle(.secondary).padding(.top, 2)
-        if Paper.offered.count > 1 { HStack(spacing: 8) { ForEach(Paper.offered) { p in Circle().fill(.primary.opacity(at == p ? 0.75 : 0.2)).frame(width: 7, height: 7) } }.padding(.top, 18).accessibilityHidden(true) }
-        Button { done() } label: { Text(first ? "Start Writing" : "Use This Page").frame(minWidth: 120) }.mainButton().controlSize(.extraLarge).keyboardShortcut(.defaultAction).padding(.top, 22).control("page.use", "Use this page")
-        if first { Button("Bring Something Unfinished") { bring() }.buttonStyle(.link).font(.body).padding(.top, 14).control("page.bring", "Bring something unfinished") }
-        Spacer(minLength: 24)
+        if Paper.offered.count > 1 { HStack(spacing: 8) { ForEach(Paper.offered) { p in Circle().fill(.primary.opacity(at == p ? 0.75 : 0.2)).frame(width: 7, height: 7) } }.padding(.top, low ? 10 : 18).accessibilityHidden(true) }
+        Button { done() } label: { Text(first ? "Start Writing" : "Use This Page").frame(minWidth: 120) }.mainButton().controlSize(.extraLarge).keyboardShortcut(.defaultAction).padding(.top, low ? 14 : 22).control("page.use", first ? "Start writing" : "Use this page")
+        if first { Button("Bring Something Unfinished") { bring() }.buttonStyle(.link).font(.body).padding(.top, low ? 8 : 14).control("page.bring", "Bring something unfinished") }
+        Spacer(minLength: low ? 12 : 24)
       }.frame(maxWidth: .infinity, maxHeight: .infinity)
     }
     .background(first ? Color(nsColor: .windowBackgroundColor) : .clear)
@@ -39,7 +41,7 @@ struct PageChooser: View {
     .background { Button("") { if first { model.skipBeginning() } else { model.showing = nil } }.keyboardShortcut(.cancelAction).opacity(0).accessibilityHidden(true) }
     .focusable().focusEffectDisabled().onMoveCommand { d in step(d == .left ? -1 : d == .right ? 1 : 0) }
   }
-  private func step(_ n: Int) { let a = Paper.offered, i = (a.firstIndex(of: at ?? .office) ?? 0) + n; if a.indices.contains(i) { withAnimation(Motion.room) { at = a[i] } } }
+  private func step(_ n: Int) { let a = Paper.offered, i = (a.firstIndex(of: at ?? .office) ?? 0) + n; if a.indices.contains(i) { withAnimation(Motion.still ? nil : Motion.room) { at = a[i] } } }
   private func bring() {
     let o = NSOpenPanel(); o.message = "Choose something you never finished. The original file is not changed."; o.prompt = "Bring It In"
     o.allowedContentTypes = [.plainText, UTType(filenameExtension: "md"), UTType(filenameExtension: "fountain")].compactMap { $0 }

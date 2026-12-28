@@ -5,6 +5,8 @@ import SwiftUI
 /// The app's few springs. With Reduce Motion they become short fades.
 @MainActor enum Motion {
   static var still: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+  /// How things arrive and leave: with Reduce Motion they only fade.
+  static func enter(_ t: AnyTransition) -> AnyTransition { still ? .opacity : t.combined(with: .opacity) }
   static var quick: Animation { still ? .easeOut(duration: 0.12) : .snappy(duration: 0.28) }
   static var card: Animation { still ? .easeOut(duration: 0.12) : .spring(duration: 0.42, bounce: 0.18) }
   static var room: Animation { still ? .easeOut(duration: 0.15) : .spring(duration: 0.5, bounce: 0.08) }
@@ -68,6 +70,10 @@ extension View {
   func reading(_ t: String) -> some View { let r = Styler.rtl(t); return multilineTextAlignment(r ? .trailing : .leading).frame(maxWidth: .infinity, alignment: r ? .trailing : .leading) }
   /// Gives a control the id agents use, a spoken label, and a place in the agent view.
   func control(_ id: String, _ label: String, _ shortcut: String = "") -> some View { modifier(Named(info: ControlInfo(id: id, label: label, shortcut: shortcut))) }
+}
+extension Image {
+  /// A split button in the toolbar reads out its picture's own description, whatever label SwiftUI is given.
+  static func named(_ symbol: String, _ words: String) -> Image { NSImage(systemSymbolName: symbol, accessibilityDescription: words).map { Image(nsImage: $0) } ?? Image(systemName: symbol) }
 }
 private struct PreviewKey: EnvironmentKey { static let defaultValue = false }
 extension EnvironmentValues { var preview: Bool { get { self[PreviewKey.self] } set { self[PreviewKey.self] = newValue } } }

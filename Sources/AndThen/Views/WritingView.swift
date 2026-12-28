@@ -11,7 +11,7 @@ struct WritingView: View {
       let strip = model.prefs.stripOn && !model.focusMode, w = min(300, max(196, (g.size.width * 0.23).rounded()))
       HStack(spacing: 0) {
         PageView().frame(maxWidth: .infinity, maxHeight: .infinity)
-        if strip { InspectorView().transition(.move(edge: .trailing).combined(with: .opacity)) }
+        if strip { InspectorView().transition(Motion.enter(.move(edge: .trailing))) }
       }
       .onChange(of: w, initial: true) { _, n in model.strip.width = n }
     }
@@ -63,7 +63,7 @@ struct PageView: View {
   var body: some View {
     let paper = palette.paper
     ZStack(alignment: .topLeading) {
-      EditorHost(editor: model.editor).opacity(model.turning == nil ? 1 : 0)
+      EditorHost(editor: model.editor).opacity(model.turning == nil ? 1 : 0).accessibilitySortPriority(2)
       MarginMarks()
       if paper == .typewriter, model.turning == nil { PlatenLayer() }
       Aside()
@@ -72,15 +72,15 @@ struct PageView: View {
       if let t = model.turning { TurnView(turn: t).id(t.id) }
       BottomFade().frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
       CardLayer()
-      FindBar(finder: model.editor.finder)
+      FindBar(finder: model.editor.finder).accessibilitySortPriority(3)
       VStack(spacing: 8) {
         Spacer()
-        if model.needs != nil { NeedsCard().transition(.scale(scale: 0.95, anchor: .bottom).combined(with: .opacity)) }
+        if model.needs != nil { NeedsCard().transition(Motion.enter(.scale(scale: 0.95, anchor: .bottom))) }
         if model.leaving != nil { NextField() } else if !model.focusMode, model.prefs.step == .done || model.prefs.step == .eyes { LensBar().opacity(model.typing && model.asking == nil ? 0 : 1) }
         if paper.hasStatusLine, !model.focusMode { StatusLine() } else { FootLine().frame(height: 22).padding(.bottom, 4) }
       }.frame(maxWidth: .infinity)
     }
-    .clipped()
+    .clipped().accessibilityElement(children: .contain)   // VoiceOver reads the words first, then what floats over them.
   }
 }
 private struct BottomFade: View {
@@ -259,12 +259,12 @@ private struct CardLayer: View {
         let s = model.editor.span(c.range), below = s.bottom - g.scrollY + 8, above = s.top - g.scrollY - 8
         let from = UnitPoint(x: 0.5, y: max(0, min(1, below / max(1, g.view.height))))
         CardPlace(below: below, above: above, low: g.view.height - 74, middle: g.textX + g.column / 2) { LensCard(card: c) }
-          .transition(.asymmetric(insertion: .scale(scale: 0.86, anchor: from).combined(with: .opacity), removal: .scale(scale: 0.92, anchor: from).combined(with: .opacity)))
+          .transition(.asymmetric(insertion: Motion.enter(.scale(scale: 0.86, anchor: from)), removal: Motion.enter(.scale(scale: 0.92, anchor: from))))
           .id(c.id)
       } else if let w = model.word {
         let _ = g.layout
         let s = model.editor.span(w.range), below = s.bottom - g.scrollY + 6, above = s.top - g.scrollY - 6
-        CardPlace(below: below, above: above, low: g.view.height - 74, middle: g.textX + g.column / 2) { WordView(word: w) }.transition(.scale(scale: 0.9, anchor: UnitPoint(x: 0.5, y: max(0, min(1, below / max(1, g.view.height))))).combined(with: .opacity)).id(w.id)
+        CardPlace(below: below, above: above, low: g.view.height - 74, middle: g.textX + g.column / 2) { WordView(word: w) }.transition(Motion.enter(.scale(scale: 0.9, anchor: UnitPoint(x: 0.5, y: max(0, min(1, below / max(1, g.view.height))))))).id(w.id)
       }
     }
   }
@@ -290,7 +290,7 @@ struct LensCard: View {
       HStack(alignment: .firstTextBaseline) {
         if let b = card.by { Text(b).font(.subheadline.weight(.semibold)).foregroundStyle(model.color(b).color) } else { Text(card.lens.label).font(.subheadline).foregroundStyle(.secondary) }
         Spacer()
-        Button { model.closeCard() } label: { Image(systemName: "xmark").font(.caption.weight(.semibold)).foregroundStyle(.secondary) }.buttonStyle(InGlass(pad: 8)).control("card.close", "Close", "esc")
+        Button { model.closeCard() } label: { Image.named("xmark", "Close").font(.caption.weight(.semibold)).foregroundStyle(.secondary) }.buttonStyle(InGlass(pad: 8)).control("card.close", "Close", "esc")
       }.padding(.leading, 20).padding(.trailing, 10).padding(.top, 8)
       switch card.phase {
       case .loading: Waiting(text: card.lens.waiting).padding(.horizontal, 20).padding(.bottom, 20).padding(.top, 2)
@@ -385,7 +385,7 @@ private struct MarginMarks: View {
         if let p = r.pointer {
           Text("\(p.author): \(p.label)").font(.callout.weight(.medium)).lineLimit(1).padding(.horizontal, 10).padding(.vertical, 5)
             .foregroundStyle(.white).background(model.color(p.author).readable(on: .white, 4.6).color, in: Capsule()).fixedSize()
-            .offset(x: g.textX, y: r.y - 26).transition(.opacity.combined(with: .scale(scale: 0.9, anchor: .bottomLeading)))
+            .offset(x: g.textX, y: r.y - 26).transition(Motion.enter(.scale(scale: 0.9, anchor: .bottomLeading)))
         } else if let n = r.note { NoteMark(note: n).offset(x: x - 12, y: r.y + model.editor.spec.line / 2 - 12) }
       }
     }
@@ -453,14 +453,14 @@ struct WritingToolbar: ToolbarContent {
           Button("Draw This Beat") { model.drawBeat(model.caretBeat) }
           Button(model.undrawn.isEmpty ? "Everything So Far Is Drawn" : "Draw Everything So Far (\(model.undrawn.count))") { model.confirmDrawEverything() }.disabled(model.undrawn.isEmpty)
           if model.queue != nil { Button("Stop Drawing") { model.stopDrawing() } }
-        } label: { if let q = model.queue { Text("\(q.done + 1) of \(q.of)").monospacedDigit() } else { Label("Draw", systemImage: "pencil.and.scribble") } } primaryAction: { model.drawBeat(model.caretBeat) }
+        } label: { if let q = model.queue { Text("\(q.done + 1) of \(q.of)").monospacedDigit() } else { Label { Text("Draw") } icon: { Image.named("pencil.and.scribble", "Draw This Beat") } } } primaryAction: { model.drawBeat(model.caretBeat) }
           .control("strip.draw", "Draw this beat", "shift+cmd+D").help("Draw This Beat  ⇧⌘D")
         Menu {
           Picker("Style", selection: Binding(get: { model.project?.style ?? .midnightInk }, set: { s in model.change(model.project?.id) { $0.style = s } })) { ForEach(PanelStyle.allCases, id: \.self) { Text($0.label).tag($0) } }.pickerStyle(.inline)
           Divider()
           Button("Try This Beat in Other Styles…") { model.tryStyles(nil) }
         } label: { Label("Style", systemImage: "paintpalette") }.control("strip.style", "Drawing style").help("Drawing Style")
-        Menu { ReelChoices(id: model.project?.id ?? "", chapters: model.chapters.map { ($0.id, $0.title) }) } label: { Label("Reel", systemImage: "play.rectangle") } primaryAction: { model.playReel(model.project?.id ?? "", chapter: model.caretBeat?.chapter ?? 0) }
+        Menu { ReelChoices(id: model.project?.id ?? "", chapters: model.chapters.map { ($0.id, $0.title) }) } label: { Label { Text("Reel") } icon: { Image.named("play.rectangle", "Play This Chapter as a Reel") } } primaryAction: { model.playReel(model.project?.id ?? "", chapter: model.caretBeat?.chapter ?? 0) }
           .control("strip.reel", "Play this chapter as a reel").help("Play This Chapter as a Reel")
       }
     }

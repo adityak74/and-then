@@ -32,7 +32,7 @@ struct DrawerView: View {
     .toolbar {
       if #available(macOS 26.0, *) { ToolbarSpacer(.flexible) } else { ToolbarItem { Spacer() } }
       ToolbarItem(placement: .primaryAction) {
-        Menu { ForEach(WorkKind.allCases, id: \.self) { k in Button(k.label) { model.begin(k) } }; Divider(); Button("Open a File…") { NSApp.sendAction(#selector(AppDelegate.openFile(_:)), to: nil, from: nil) } } label: { Label("New", systemImage: "square.and.pencil") } primaryAction: { model.begin(.story) }
+        Menu { ForEach(WorkKind.allCases, id: \.self) { k in Button(k.label) { model.begin(k) } }; Divider(); Button("Open a File…") { NSApp.sendAction(#selector(AppDelegate.openFile(_:)), to: nil, from: nil) } } label: { Label { Text("New") } icon: { Image.named("square.and.pencil", "New Story") } } primaryAction: { model.begin(.story) }
           .control("drawer.new", "New", "cmd+N").help("New Story  ⌘N")
       }
     }

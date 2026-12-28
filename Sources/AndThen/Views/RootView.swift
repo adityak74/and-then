@@ -38,12 +38,16 @@ private struct NoticeView: View {
   @Environment(AppModel.self) private var model
   let notice: Notice
   var body: some View {
+    // One line when it fits, otherwise lines that fill the width.
+    ViewThatFits(in: .horizontal) { row.fixedSize(); row }.frame(maxWidth: 560)
+      .transition(Motion.enter(.move(edge: .top)))
+  }
+  private var row: some View {
     HStack(spacing: 12) {
       Text(notice.text).font(.body).fixedSize(horizontal: false, vertical: true)
-      if let a = notice.action { Button(a) { close(); notice.run?() }.buttonStyle(.link) }
-      Button { close() } label: { Image(systemName: "xmark").font(.caption.weight(.semibold)).foregroundStyle(.secondary) }.buttonStyle(InGlass(pad: 6)).accessibilityLabel("Close")
-    }.padding(.leading, 18).padding(.trailing, 8).padding(.vertical, 5).frame(maxWidth: 560).fixedSize(horizontal: true, vertical: false).floating(RoundedRectangle(cornerRadius: 20, style: .continuous))
-      .transition(.move(edge: .top).combined(with: .opacity))
+      if let a = notice.action { Button(a) { close(); notice.run?() }.buttonStyle(.link).fixedSize() }
+      Button("Close") { close() }.buttonStyle(InGlass()).fixedSize()
+    }.padding(.leading, 18).padding(.trailing, 6).padding(.vertical, 5).floating(RoundedRectangle(cornerRadius: 20, style: .continuous))
   }
   private func close() { withAnimation(Motion.quick) { model.notices.removeAll { $0.id == notice.id } } }
 }
