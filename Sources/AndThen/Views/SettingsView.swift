@@ -1,0 +1,91 @@
+import ATCore
+import ATStore
+import SwiftUI
+
+struct WritingSettings: View {
+  @Environment(AppModel.self) private var model
+  var body: some View {
+    @Bindable var p = model.prefs
+    Form {
+      LabeledContent("Page") { HStack { Text(p.paper.label); Button("Choose…") { model.window?.makeKeyAndOrderFront(nil); model.showing = .pages } } }
+      Picker("Font", selection: $p.face) { Text("The Page's Own").tag(""); Divider(); ForEach(["Charter-Roman", "Georgia", "TimesNewRomanPSMT", "HelveticaNeue", "Menlo-Regular"], id: \.self) { f in Text(NSFont(name: f, size: 12)?.familyName ?? f).tag(f) } }
+      LabeledContent("Text Size") { HStack { Slider(value: $p.textScale, in: 0.8...1.6, step: 0.1) { Text("Text Size") }.labelsHidden().frame(width: 180); Text(p.textScale, format: .percent.precision(.fractionLength(0))).monospacedDigit().foregroundStyle(.secondary) } }
+      Toggle("Draw While I Write", isOn: $p.autoDraw)
+      Text("After a pause, draws the passage you are writing while the strip is showing.").font(.callout).foregroundStyle(.secondary)
+      if p.paper == .typewriter { Toggle("Key and Bell Sounds", isOn: $p.sounds) }
+    }.formStyle(.grouped).onChange(of: p.face) { model.redress() }.onChange(of: p.textScale) { model.redress() }.frame(width: 520, height: 340)
+  }
+}
+struct ModelSettingsView: View {
+  @Environment(AppModel.self) private var model
+  @State private var status: (ready: Bool, message: String)?
+  var body: some View {
+    @Bindable var p = model.prefs
+    Form {
+      Picker("Assistant", selection: $p.model.provider) { Text("Claude").tag(ModelSettings.Provider.claude); Text("Codex").tag(ModelSettings.Provider.codex); Text("Custom Command").tag(ModelSettings.Provider.custom) }
+        .onChange(of: p.model.provider) { _, v in p.model.model = v == .claude ? "opus" : "" }
+      if p.model.provider == .custom {
+        TextField("Command", text: $p.model.customCommand, prompt: Text("my-model --json")).font(.body.monospaced())
+        Text("It gets the request on standard input and answers with JSON on standard output.").font(.callout).foregroundStyle(.secondary)
+      } else { TextField("Model", text: $p.model.model, prompt: Text("Its own default")) }
+      LabeledContent("Status") { HStack { if let s = status { Image(systemName: s.ready ? "checkmark.circle.fill" : "exclamationmark.triangle.fill").foregroundStyle(s.ready ? .green : .orange); Text(s.message).fixedSize(horizontal: false, vertical: true) } else { ProgressView().controlSize(.small) } } }
+      Text("And Then uses the assistant you are already signed in to on this Mac. It never types into your draft.").font(.callout).foregroundStyle(.secondary)
+    }.formStyle(.grouped).frame(width: 520, height: 300)
+      .task(id: p.model) { status = nil; try? await Task.sleep(nanoseconds: 400_000_000); guard !Task.isCancelled else { return }; let s = await model.studio.status(); if !Task.isCancelled { status = s } }
+  }
+}
+struct SyncSettings: View {
+  @Environment(AppModel.self) private var model
+  @State private var signedIn = false
+  @State private var busy = false
+  @State private var error: String?
+  var body: some View {
+    @Bindable var p = model.prefs
+    Form {
+      Picker("Sync With", selection: $p.sync) { Text("Nothing").tag(SyncChoice.off); Text("A Folder").tag(SyncChoice.folder); Text("Google Drive").tag(SyncChoice.drive) }.onChange(of: p.sync) { p.lastSync = nil; model.syncError = nil }
+      if p.sync == .folder {
+        LabeledContent("Folder") { HStack { Text(p.syncFolder.isEmpty ? "None" : (p.syncFolder as NSString).abbreviatingWithTildeInPath).lineLimit(1).truncationMode(.middle)
+          Menu("Choose") { ForEach(FolderRemote.suggestions(), id: \.url) { s in Button(s.label) { p.syncFolder = s.url.path; model.sync(asked: false) } }; Divider(); Button("Other…") { choose() } }.fixedSize() } }
+      }
+      if p.sync == .drive {
+        if signedIn { LabeledContent("Google Drive") { HStack { Text("Signed in"); Button("Sign Out") { model.signOutOfDrive(); signedIn = false } } } } else {
+          TextField("Client ID", text: $p.driveClient); SecureField("Client Secret", text: $p.driveSecret)
+          Text("Google asks each person to connect with their own free key. In [Google Cloud Console](https://console.cloud.google.com/apis/credentials), create an OAuth client of the type Desktop app, then paste its two values here.").font(.callout).foregroundStyle(.secondary)
+          HStack { Spacer(); if busy { ProgressView().controlSize(.small) }; Button("Sign In…") { signIn() }.disabled(p.driveClient.isEmpty || p.driveSecret.isEmpty || busy) }
+        }
+      }
+      if p.sync != .off {
+        LabeledContent("Last Synced") { HStack { if model.syncing { ProgressView().controlSize(.small) }; Text(p.lastSync.map { $0.formatted(date: .abbreviated, time: .shortened) } ?? "Not yet"); Button("Sync Now") { model.sync(asked: false) }.disabled(model.syncing).accessibilityIdentifier("sync.now") } }
+      }
+      if let e = error ?? model.syncError { Text(e).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true) }
+      Text("Your writing is always on this Mac as plain text files. If two Macs change the same thing, both versions are kept.").font(.callout).foregroundStyle(.secondary)
+    }.formStyle(.grouped).frame(width: 520, height: 380).onAppear { signedIn = !p.driveClient.isEmpty && model.driveAuth().isSignedIn }
+  }
+  private func choose() { let o = NSOpenPanel(); o.canChooseDirectories = true; o.canChooseFiles = false; o.canCreateDirectories = true; o.prompt = "Sync Here"; if o.runModal() == .OK, let u = o.url { model.prefs.syncFolder = u.path; model.sync(asked: false) } }
+  private func signIn() { busy = true; error = nil; Task { do { try await model.driveAuth().signIn(); signedIn = true; model.sync(asked: false) } catch { self.error = model.plain(error) }; busy = false } }
+}
+struct AgentSettings: View {
+  static var tool: String {
+    let here = Bundle.main.executableURL?.resolvingSymlinksInPath().deletingLastPathComponent().appendingPathComponent("andthen-mcp").path
+    return here ?? "/Applications/And Then.app/Contents/MacOS/andthen-mcp"
+  }
+  var body: some View {
+    let q = "\"\(AgentSettings.tool)\""
+    Form {
+      Text("Agents can read along, leave notes in the margin and bring their own pictures. They can never write in your draft.").fixedSize(horizontal: false, vertical: true)
+      Command(name: "Claude Code", line: "claude mcp add --scope user and-then -- \(q)")
+      Command(name: "Codex", line: "codex mcp add and-then -- \(q)")
+      Text("Paste a line into Terminal once.").font(.callout).foregroundStyle(.secondary)
+    }.formStyle(.grouped).frame(width: 520, height: 340)
+  }
+  private struct Command: View {
+    let name: String, line: String
+    @State private var copied = false
+    var body: some View {
+      VStack(alignment: .leading, spacing: 6) {
+        HStack { Text(name); Spacer(); Button(copied ? "Copied" : "Copy") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(line, forType: .string); copied = true; Task { try? await Task.sleep(nanoseconds: 1_500_000_000); copied = false } }.accessibilityLabel("Copy the line for \(name)") }
+        Text(line).font(.callout.monospaced()).textSelection(.enabled).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+      }
+    }
+  }
+}
