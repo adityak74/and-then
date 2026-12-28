@@ -20,6 +20,7 @@ swift scripts/icon.swift "$work/AppIcon.iconset"
 iconutil -c icns "$work/AppIcon.iconset" -o "$new/Contents/Resources/AppIcon.icns"
 # Handwriting for Exercise Book. SIL OFL: the licence files must ship with the fonts.
 cp -R Resources/Fonts "$new/Contents/Resources/Fonts"
+cp -R Resources/Words "$new/Contents/Resources/Words"   # offline dictionary, with its notices
 print -n 'APPL????' > "$new/Contents/PkgInfo"
 
 # Apple has no "writing" App Store category; productivity is where writing apps are listed.

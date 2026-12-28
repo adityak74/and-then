@@ -114,3 +114,6 @@ While the writer writes, the app comes to understand the piece: who is in it, wh
 
 ## The typeface
 "And Then" is the app's own typeface: a text face for writing all day, with a faint memory of a broad pen. Built from source in `fonts/` by script, original outlines only. It is the default for writing on the Word Processor page and for large lines in the drawer, reels and first run; interface controls stay in the system font. Scripts it does not cover fall back as described above.
+
+## The dictionary
+Open English WordNet (128,000 words with synonyms and opposites) ships in `Resources/Words`; `WordBook.shared.look(word)` in ATCore reads it offline. "Look Up Word" (Cmd-D) shows it for the word at the caret in a card like the lens card. For other languages, `WordBook.system(word)` asks the Mac's own dictionaries. Rebuild with `scripts/words.py`. NOTICE.txt and the Princeton licence must ship with it, and About credits it.

@@ -1,0 +1,6 @@
+The dictionary in And Then is built from Open English WordNet, 2026 edition,
+(c) 2019-present The Open English WordNet Team, https://en-word.net,
+licensed under Creative Commons Attribution 4.0 International
+(https://creativecommons.org/licenses/by/4.0/). It is derived from Princeton WordNet,
+used under the WordNet License in Princeton-WordNet-License.txt.
+Changes: converted to a SQLite database; some fields left out.
