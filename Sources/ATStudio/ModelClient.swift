@@ -61,7 +61,7 @@ struct ModelClient: Sendable {
     let shape = box.appendingPathComponent("schema.json"), answer = box.appendingPathComponent("answer.json")
     try Data(schema.utf8).write(to: shape)
     var args = ["exec", "--sandbox", "read-only", "--ephemeral", "--ignore-user-config", "--skip-git-repo-check", "--color", "never",
-                "-c", "web_search=\"\(web ? "live" : "disabled")\"", "-c", "model_reasoning_effort=\"low\"",
+                "-c", "web_search=\"\(web ? "live" : "disabled")\"", "-c", "model_reasoning_effort=\"\(schema == Drawing.schema ? "high" : "low")\"",
                 "--output-schema", shape.path, "-o", answer.path]
     if !settings.model.isEmpty, !["opus", "sonnet", "haiku", "fable"].contains(settings.model) { args += ["-m", settings.model] }
     let r = try await CommandRunner.run(try await executable(), args + ["-"], stdin: Data("\(system)\n\n\(prompt)".utf8),
