@@ -1,0 +1,1 @@
+{"type":"object","properties":{"caption_quote":{"type":"string"},"alt":{"type":"string"},"mood":{"type":"string"},"back":{"type":"string"},"mid":{"type":"string"},"front":{"type":"string"}},"required":["caption_quote","alt","mood","back","mid","front"]}
