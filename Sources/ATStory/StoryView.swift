@@ -508,10 +508,12 @@ private struct QuoteButton: View {
   let words: String, id: String
   var isGone = false
   let show: (String) -> Void
+  /// The app's own typeface, once the app has registered it.
+  private static let face: Font = NSFont(name: "AndThen-Regular", size: 14) == nil ? .system(.callout, design: .serif) : .custom("AndThen-Regular", size: 14, relativeTo: .callout)
   var body: some View {
     if !words.isEmpty {
       Button { show(words) } label: {
-        Text(words).font(.system(.callout, design: .serif)).foregroundStyle(isGone ? .secondary : .primary).fixedSize(horizontal: false, vertical: true)
+        Text(words).font(Self.face).foregroundStyle(isGone ? .secondary : .primary).fixedSize(horizontal: false, vertical: true)
           .multilineTextAlignment(.leading).padding(.leading, 10)
           .overlay(alignment: .leading) { Capsule().fill(.tertiary).frame(width: 2) }.contentShape(Rectangle())
       }
