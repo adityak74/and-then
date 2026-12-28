@@ -59,9 +59,9 @@ private struct PieceRow: View {
     } label: {
       HStack(alignment: .center, spacing: 28) {
         VStack(alignment: .leading, spacing: first ? 14 : 10) {
-          (Text(piece.lastLine.isEmpty ? "" : piece.lastLine + "\u{2009}") + Text(Image(nsImage: PieceRow.caret(size, block: paper == .bluescreen))).foregroundColor((paper == .bluescreen || paper == .onebit ? own.ink : own.accent).color.opacity(caretOn && !p.finished ? 1 : 0)))
-            .font(paper.voice(size)).foregroundStyle(own.ink.color).lineSpacing(size * 0.12).lineLimit(4).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
-          if let n = piece.next { Text("And then: \(n)").font(paper.voice(16).italic()).foregroundStyle(own.faint.color).lineLimit(2).multilineTextAlignment(.leading) }
+          (Text(piece.lastLine.isEmpty ? "" : piece.lastLine + "\u{2009}") + Text(Image(nsImage: PieceRow.caret(size, block: paper == .bluescreen))).foregroundColor((paper == .bluescreen || paper == .onebit ? own.ink : own.accent).color.opacity(caretOn && !p.finished ? 1 : 0)).baselineOffset(-size * 0.14))
+            .font(paper.voice(size)).foregroundStyle(own.ink.color).lineSpacing(size * 0.12).lineLimit(4).reading(piece.lastLine)
+          if let n = piece.next { Text("And then: \(n)").font(paper.voice(16).italic()).foregroundStyle(own.faint.color).lineLimit(2).reading(n) }
           HStack(spacing: 0) {
             Text(p.title).fontWeight(.semibold).foregroundStyle(own.ink.color).lineLimit(1).layoutPriority(0)
             Text("   \(Say.words(piece.words)), \(p.finished ? "finished" : Say.left(p.modified))").foregroundStyle(own.faint.color).lineLimit(1).layoutPriority(1)
@@ -148,7 +148,7 @@ private struct FirstLine: View {
         Text("Start with one line").font(palette.paper.voice(40))
         Rectangle().fill(palette.c.roomAccent.color).frame(width: 3, height: 40).opacity(caretOn ? 1 : 0)
       }.foregroundStyle(palette.c.roomInk.color)
-      HStack(spacing: 10) { ForEach(WorkKind.allCases, id: \.self) { k in Button { model.begin(k) } label: { Text(k.label).padding(.horizontal, 6) }.quietButton().controlSize(.large).accessibilityIdentifier("drawer.new.\(k.rawValue)") } }
+      HStack(spacing: 10) { ForEach(WorkKind.allCases, id: \.self) { k in Button { model.begin(k) } label: { Text(k.label).padding(.horizontal, 6) }.quietButton().controlSize(.large).control("drawer.new.\(k.rawValue)", "New \(k.label)") } }
       Text("Or drop an old draft here.").font(.body).foregroundStyle(palette.c.roomFaint.color)
     }.frame(maxWidth: .infinity, maxHeight: .infinity)
   }

@@ -37,6 +37,8 @@ import UniformTypeIdentifiers
   func applicationWillResignActive(_ n: Notification) { model.flush(); model.rememberPlace() }
   func applicationDidBecomeActive(_ n: Notification) { if window != nil, window.isVisible, NSApp.keyWindow == nil { window.makeKeyAndOrderFront(nil) }; if model.project != nil, model.prefs.lastSync.map({ Date().timeIntervalSince($0) > 60 }) ?? true { model.sync(asked: false) } }
   func applicationWillTerminate(_ n: Notification) { model.prefs.store.set(NSStringFromRect(window.frame), forKey: "window"); model.stop() }
+  /// An open sheet should not stand in the way of quitting; everything is already saved.
+  func windowWillBeginSheet(_ n: Notification) { DispatchQueue.main.async { self.window.attachedSheet?.preventsApplicationTerminationWhenModal = false } }
   func windowDidResignKey(_ n: Notification) { model.flush() }
   func windowShouldClose(_ w: NSWindow) -> Bool { model.flush(); model.rememberPlace(); return true }
   func windowDidEndLiveResize(_ n: Notification) { model.prefs.store.set(NSStringFromRect(window.frame), forKey: "window") }

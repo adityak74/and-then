@@ -87,7 +87,7 @@ private struct Caption: View {
   @Environment(Palette.self) private var palette
   let text: String
   var body: some View {
-    Text(text).font(palette.paper.voice(16)).foregroundStyle(palette.c.roomInk.color).lineLimit(3).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading).textSelection(.disabled)
+    Text(text).font(palette.paper.voice(16)).foregroundStyle(palette.c.roomInk.color).lineLimit(3).reading(text).textSelection(.disabled)
   }
 }
 struct EmptyFrame: View {

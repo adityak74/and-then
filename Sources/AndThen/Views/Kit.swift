@@ -23,7 +23,7 @@ struct ControlInfo: Identifiable { var id: String; var label: String; var shortc
   /// Menu-only commands are listed too, so an agent knows the shortcut.
   static let menu: [ControlInfo] = [
     ControlInfo(id: "drawer.open", label: "All Writing", shortcut: "cmd+L"), ControlInfo(id: "drawer.new", label: "New", shortcut: "cmd+N"),
-    ControlInfo(id: "strip.toggle", label: "Show or hide the comic strip", shortcut: "cmd+\\"), ControlInfo(id: "strip.draw", label: "Draw this beat", shortcut: "cmd+D"),
+    ControlInfo(id: "strip.toggle", label: "Show or hide the comic strip", shortcut: "cmd+\\"), ControlInfo(id: "strip.draw", label: "Draw this beat", shortcut: "shift+cmd+D"), ControlInfo(id: "word.lookup", label: "Look up the word at the caret", shortcut: "cmd+D"),
     ControlInfo(id: "view.focus", label: "Focus", shortcut: "shift+cmd+F"), ControlInfo(id: "view.agent", label: "Agent view", shortcut: "shift+cmd+A"),
     ControlInfo(id: "history.open", label: "History", shortcut: "opt+cmd+H"), ControlInfo(id: "sync.now", label: "Save and sync", shortcut: "cmd+S"),
   ]
@@ -63,6 +63,8 @@ private struct Named: ViewModifier {
   }
 }
 extension View {
+  /// Sets the writer's own words to the side their script starts from.
+  func reading(_ t: String) -> some View { let r = Styler.rtl(t); return multilineTextAlignment(r ? .trailing : .leading).frame(maxWidth: .infinity, alignment: r ? .trailing : .leading) }
   /// Gives a control the id agents use, a spoken label, and a place in the agent view.
   func control(_ id: String, _ label: String, _ shortcut: String = "") -> some View { modifier(Named(info: ControlInfo(id: id, label: label, shortcut: shortcut))) }
 }

@@ -59,13 +59,14 @@ struct PageView: View {
       TopFade()
       if paper.hasRuler { RulerLayer() }
       if let t = model.turning { TurnView(turn: t).id(t.id) }
+      BottomFade().frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
       CardLayer()
       VStack(spacing: 8) {
         Spacer()
         if model.needs != nil { NeedsCard().transition(.scale(scale: 0.95, anchor: .bottom).combined(with: .opacity)) }
         if model.leaving != nil { NextField() } else if !model.focusMode, model.prefs.step == .done || model.prefs.step == .eyes { LensBar().opacity(model.typing && model.asking == nil ? 0 : 1) }
         if paper.hasStatusLine, !model.focusMode { StatusLine() } else { FootLine().frame(height: 22).padding(.bottom, 4) }
-      }.frame(maxWidth: .infinity).background(alignment: .bottom) { BottomFade() }
+      }.frame(maxWidth: .infinity)
     }
     .clipped()
   }
@@ -396,7 +397,7 @@ private struct NoteMark: View {
     let open = Binding(get: { model.openNote == note.id }, set: { v in if v { model.openNote = note.id } else if model.openNote == note.id { model.openNote = nil } })
     Button { model.openNote = model.openNote == note.id ? nil : note.id } label: {
       Image(systemName: note.kind == .proposal ? "pencil.circle.fill" : note.author == "you" ? "bookmark.circle.fill" : "text.bubble.fill").font(.system(size: 14)).foregroundStyle(model.color(note.author).color).frame(width: 24, height: 24).contentShape(Rectangle())
-    }.buttonStyle(.plain).accessibilityLabel("\(note.author == "you" ? "Your note" : note.kind == .proposal ? "Proposal from \(note.author)" : "Note from \(note.author.capitalizedFirst)"): \(note.text)").accessibilityIdentifier("note.\(note.id)")
+    }.buttonStyle(.plain).control("note.\(note.id)", "\(note.author == "you" ? "Your note" : note.kind == .proposal ? "Proposal from \(note.author)" : "Note from \(note.author.capitalizedFirst)"): \(note.text)")
       .popover(isPresented: open, arrowEdge: .leading) { NoteView(note: note) }
   }
 }
@@ -416,8 +417,8 @@ struct NoteView: View {
       }
       HStack {
         Spacer()
-        Button(note.kind == .proposal ? "Dismiss" : "Remove") { model.resolve(note.id, .dismissed) }.accessibilityIdentifier("note.dismiss")
-        if note.kind == .proposal { Button("Accept") { model.accept(note.id) }.buttonStyle(.borderedProminent).accessibilityIdentifier("note.accept") }
+        Button(note.kind == .proposal ? "Dismiss" : "Remove") { model.resolve(note.id, .dismissed) }.control("note.dismiss", "Dismiss this note")
+        if note.kind == .proposal { Button("Accept") { model.accept(note.id) }.buttonStyle(.borderedProminent).control("note.accept", "Accept this edit") }
       }
     }.padding(16).frame(width: 320)
   }
@@ -466,7 +467,8 @@ private struct TitleField: View {
   @FocusState private var on: Bool
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
-      TextField("Title", text: $text).textFieldStyle(.plain).font(.headline).focused($on).fixedSize().frame(maxWidth: 280, alignment: .leading).clipped()
+      TextField("Title", text: $text).textFieldStyle(.plain).font(.headline).focused($on).fixedSize().frame(maxWidth: 220, alignment: .leading).clipped().opacity(on ? 1 : 0.01)
+        .overlay(alignment: .leading) { if !on { Text(text).font(.headline).lineLimit(1).truncationMode(.tail).allowsHitTesting(false) } }
         .onSubmit { model.rename(text); on = false; model.focusText() }.onExitCommand { text = model.project?.title ?? ""; on = false; model.focusText() }
         .onChange(of: on) { _, v in if !v { if text.trimmingCharacters(in: .whitespaces).isEmpty { text = model.project?.title ?? "" } else if text != model.project?.title { model.rename(text) } } }
         .control("editor.title", "Title")

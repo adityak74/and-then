@@ -47,9 +47,32 @@ struct Styler {
     while i < end {
       let p = s.paragraphRange(for: NSRange(location: i, length: 0))
       if kind == .screenplay { fountain(t, s, p, &previousBlank, &inDialogue) } else { markdown(t, s, p) }
+      turn(t, s, p)
       i = NSMaxRange(p)
     }
   }
+
+  /// Each paragraph runs the way its own first letter does; an empty one follows the paragraph before it.
+  private func turn(_ t: NSTextStorage, _ s: NSString, _ p: NSRange) {
+    var way = Styler.rtl(s, p)
+    if way == nil, p.location > 0 { way = (t.attribute(.paragraphStyle, at: p.location - 1, effectiveRange: nil) as? NSParagraphStyle)?.baseWritingDirection == .rightToLeft }
+    guard way == true else { return }
+    t.enumerateAttribute(.paragraphStyle, in: p) { v, r, _ in
+      let q = ((v as? NSParagraphStyle) ?? base).mutableCopy() as! NSMutableParagraphStyle
+      q.baseWritingDirection = .rightToLeft; if q.alignment == .natural || q.alignment == .left { q.alignment = .right }
+      t.addAttribute(.paragraphStyle, value: q, range: r)
+    }
+  }
+  /// True for right to left, false for left to right, nil when there is no letter to go by.
+  static func rtl(_ s: NSString, _ r: NSRange) -> Bool? {
+    for i in r.location..<min(NSMaxRange(r), r.location + 200) {
+      let c = s.character(at: i)
+      if (0x0590...0x08FF).contains(c) || (0xFB1D...0xFEFC).contains(c) { return true }
+      if (0xD800...0xDFFF).contains(c) || UnicodeScalar(c).map({ $0.properties.isAlphabetic }) == true { return false }
+    }
+    return nil
+  }
+  static func rtl(_ t: String) -> Bool { rtl(t as NSString, NSRange(location: 0, length: (t as NSString).length)) ?? false }
 
   // MARK: Markdown
 

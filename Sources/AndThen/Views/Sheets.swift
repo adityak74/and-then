@@ -28,8 +28,8 @@ struct PageChooser: View {
         Text((at ?? .office).label).font(.title2.weight(.semibold)).contentTransition(.opacity)
         Text((at ?? .office).memory).font(.title3).foregroundStyle(.secondary).padding(.top, 2)
         if Paper.offered.count > 1 { HStack(spacing: 8) { ForEach(Paper.offered) { p in Circle().fill(.primary.opacity(at == p ? 0.75 : 0.2)).frame(width: 7, height: 7) } }.padding(.top, 18).accessibilityHidden(true) }
-        Button { done() } label: { Text(first ? "Start Writing" : "Use This Page").frame(minWidth: 120) }.mainButton().controlSize(.extraLarge).keyboardShortcut(.defaultAction).padding(.top, 22).accessibilityIdentifier("page.use")
-        if first { Button("Bring Something Unfinished") { bring() }.buttonStyle(.link).font(.body).padding(.top, 14).accessibilityIdentifier("page.bring") }
+        Button { done() } label: { Text(first ? "Start Writing" : "Use This Page").frame(minWidth: 120) }.mainButton().controlSize(.extraLarge).keyboardShortcut(.defaultAction).padding(.top, 22).control("page.use", "Use this page")
+        if first { Button("Bring Something Unfinished") { bring() }.buttonStyle(.link).font(.body).padding(.top, 14).control("page.bring", "Bring something unfinished") }
         Spacer(minLength: 24)
       }.frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -73,7 +73,7 @@ struct HistoryView: View {
       Divider()
       HStack { Text("Going back keeps the current version here too.").font(.callout).foregroundStyle(.secondary); Spacer()
         Button("Cancel", role: .cancel) { model.showing = nil }.keyboardShortcut(.cancelAction)
-        Button("Restore") { if let s = all.first(where: { $0.id == pick }) { model.restore(s, of: project) } }.keyboardShortcut(.defaultAction).disabled(pick == nil).accessibilityIdentifier("history.restore")
+        Button("Restore") { if let s = all.first(where: { $0.id == pick }) { model.restore(s, of: project) } }.keyboardShortcut(.defaultAction).disabled(pick == nil).control("history.restore", "Restore this version")
       }.padding(16)
     }.frame(width: 860, height: 560)
       .onAppear { all = (try? model.store.snapshots(of: project.id)) ?? []; loaded = true; pick = all.first?.id }

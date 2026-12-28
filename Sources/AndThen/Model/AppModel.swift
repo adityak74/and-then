@@ -194,6 +194,7 @@ struct Presence: Equatable { var name: String; var doing: String; var at = Date(
   func leave() {
     guard project != nil else { return }
     flush(); rememberPlace()
+    triesTask?.cancel(); tries = []; if reel == nil { showing = nil }
     closeCard(); lensTask?.cancel(); word = nil; leaving = nil; needs = nil; foot = nil; greeting = nil; edits = 0; savedEdits = 0; askedAt = -1; asking = nil; openNote = nil; pointers = []
     for t in ["study", "quiet", "settled", "pause", "longPause", "whisper", "eyes", "eyesEnd", "word"] { timers[t]?.cancel(); timers[t] = nil }
     drawTask?.cancel(); queue = nil; jobs = []
