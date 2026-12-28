@@ -17,5 +17,6 @@ let package = Package(
     .testTarget(name: "ATStudioTests", dependencies: ["ATStudio"], exclude: ["Fixtures"]),
     .testTarget(name: "ATStoryTests", dependencies: ["ATStory"]),
     .testTarget(name: "ATBridgeTests", dependencies: ["ATBridge"]),
+    .testTarget(name: "AndThenTests", dependencies: ["AndThen"]),
   ]
 )
