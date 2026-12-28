@@ -16,6 +16,7 @@ struct CardState: Identifiable {
   var pick = 0
   var arrived: Date?
   var typed = 0
+  var by: String?          // the agent who is speaking, when it is not the writer's own assistant
 }
 struct Notice: Identifiable, Equatable {
   var id = UUID()
@@ -65,6 +66,8 @@ struct Presence: Equatable { var name: String; var doing: String; var at = Date(
   var lastCard: CardState?
   var asking: AskFor?
   var openNote: String?
+  /// Who Ask Anything goes to; empty means the writer's own assistant.
+  var askTo = ""
   var notices: [Notice] = []
   var side = InspectorSide.strip
   var foot: Whisper?
@@ -193,7 +196,7 @@ struct Presence: Equatable { var name: String; var doing: String; var at = Date(
   /// Puts the open piece away. Its words are on disk before anything else happens.
   func leave() {
     guard project != nil else { return }
-    flush(); rememberPlace()
+    stir(); flush(); rememberPlace()
     triesTask?.cancel(); tries = []; if reel == nil { showing = nil }
     closeCard(); lensTask?.cancel(); word = nil; leaving = nil; needs = nil; foot = nil; greeting = nil; edits = 0; savedEdits = 0; askedAt = -1; asking = nil; openNote = nil; pointers = []
     for t in ["study", "quiet", "settled", "pause", "longPause", "whisper", "eyes", "eyesEnd", "word"] { timers[t]?.cancel(); timers[t] = nil }

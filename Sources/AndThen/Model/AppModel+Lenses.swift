@@ -86,7 +86,7 @@ extension AppModel {
     expire(id)
   }
   /// The card leaves by itself after about 25 seconds without the pointer on it.
-  private func expire(_ id: UUID) {
+  func expire(_ id: UUID) {
     Task {
       var left = 25.0
       while left > 0 {
@@ -155,7 +155,7 @@ extension AppModel {
     let t = text.trimmingCharacters(in: .whitespacesAndNewlines), what = asking
     stopAsking()
     guard !t.isEmpty else { return }
-    if what == .question { look(.ask, ask: t) } else if let p = passage() { addNote(Note(author: "you", kind: .note, quote: AppModel.anchor(p.text), text: t)) } else { say("Write a line first, so the note has something to stand beside.") }
+    if what == .question { if agentsHere.contains(askTo) { ask(askTo, t) } else { look(.ask, ask: t) } } else if let p = passage() { addNote(Note(author: "you", kind: .note, quote: AppModel.anchor(p.text), text: t)) } else { say("Write a line first, so the note has something to stand beside.") }
   }
 
   // MARK: Margin
@@ -176,7 +176,7 @@ extension AppModel {
   /// Finds every open note's words again and underlines them. A mark that is still in place keeps its place.
   func marks() {
     var m: [Mark] = []
-    for n in openNotes {
+    for n in openNotes where n.replyTo == nil && !n.quote.isEmpty {
       let known = editor.view.marks.first { $0.id == n.id }?.range
       let r: NSRange
       if let k = known, NSMaxRange(k) <= editor.length, editor.ns.substring(with: k) == n.quote { r = k } else if let f = find(n.quote).min(by: { abs($0.location - (known?.location ?? $0.location)) < abs($1.location - (known?.location ?? $1.location)) }) { r = f } else { continue }
@@ -195,6 +195,7 @@ extension AppModel {
   func resolve(_ id: String, _ status: Note.Status) {
     guard let p = project, let i = notes.firstIndex(where: { $0.id == id }) else { return }
     notes[i].status = status; openNote = nil
+    let under = Set(replies(to: id).map(\.id)); for k in notes.indices where under.contains(notes[k].id) { notes[k].status = status }
     saveNotes(p.id); marks()
     if status != .open { emit(.noteResolved, ["id": p.id, "note_id": id, "status": status.rawValue, "author": notes[i].author]) }
   }

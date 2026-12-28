@@ -91,6 +91,13 @@ extension AppModel: AgentHost {
       _ = try here(); let q = try text("quote"), body = try text("text"); _ = try place(q)
       let n = Note(author: who, kind: .note, quote: q, text: body); addNote(n)
       return ["note_id": n.id]
+    case "reply_to_note":
+      _ = try here(); let id = try text("note_id"), body = try text("text")
+      guard let n = notes.first(where: { $0.id == id }) else { throw ATError("There is no note with that id on the open piece. list_notes gives the ids.") }
+      return ["note_id": answered(n, body, by: who).id]
+    case "look_up_word":
+      guard let e = WordBook.shared.look(try text("word")) else { return ["found": false] }
+      return ["word": e.word, "sound": e.sound ?? "", "senses": e.senses.map { ["word": $0.word, "part": $0.part, "meaning": $0.meaning, "examples": $0.examples, "synonyms": $0.synonyms, "opposites": $0.opposites] as [String: Any] }]
     case "propose_edit":
       _ = try here(); let q = try text("quote"), why = try text("why"); _ = try place(q)
       guard let r = p["replacement"] as? String else { throw ATError("propose_edit needs \"replacement\". Send empty text to suggest a cut.") }
@@ -104,6 +111,8 @@ extension AppModel: AgentHost {
       return ["notes": notes.filter { want == nil || $0.status.rawValue == want }.map { n -> [String: Any] in
         var d: [String: Any] = ["id": n.id, "author": n.author, "kind": n.kind.rawValue, "quote": n.quote, "text": n.text, "status": n.status.rawValue, "created": f.string(from: n.created)]
         if let r = n.replacement { d["replacement"] = r }
+        if let t = n.to { d["to"] = t }
+        if let r = n.replyTo { d["reply_to"] = r }
         return d
       }]
     case "point_at":
@@ -213,6 +222,8 @@ extension AppModel: AgentHost {
     switch method {
     case "leave_note", "propose_edit": doing = "is leaving a note"
     case "draw_panel", "set_panel_art": doing = "is drawing"
+    case "reply_to_note": doing = "is answering"
+    case "look_up_word": return
     case "make_reel": doing = "is making a reel"
     case "use_lens": doing = "is taking a look"
     case "point_at": doing = "is pointing"

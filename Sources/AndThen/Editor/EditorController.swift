@@ -125,7 +125,7 @@ import SwiftUI
     // When the window changes shape, the caret (or, if it is off screen, the first line in view) stays where the eye left it.
     let was = scroll.contentView.bounds.minY, moved = arranged != size
     var hold: (index: Int, y: CGFloat)?
-    if moved, arranged != .zero, storage.length > 0 {
+    if moved, arranged != .zero, storage.length > 0, was > 1 {
       let at = view.selectedRange().location, c = view.caretRect(at: at)
       if c.minY >= was, c.maxY <= was + arranged.height { hold = (at, lineTop(at) - was) } else { let i = firstVisible(); hold = (i, lineTop(i) - was) }
     }

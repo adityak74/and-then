@@ -35,7 +35,7 @@ struct PageChooser: View {
     }
     .background(first ? Color(nsColor: .windowBackgroundColor) : .clear)
     .onAppear { at = model.prefs.paper }
-    .onExitCommand { if first { model.skipBeginning() } else { model.showing = nil } }
+    .background { Button("") { if first { model.skipBeginning() } else { model.showing = nil } }.keyboardShortcut(.cancelAction).opacity(0).accessibilityHidden(true) }
     .focusable().focusEffectDisabled().onMoveCommand { d in step(d == .left ? -1 : d == .right ? 1 : 0) }
   }
   private func step(_ n: Int) { let a = Paper.offered, i = (a.firstIndex(of: at ?? .office) ?? 0) + n; if a.indices.contains(i) { withAnimation(Motion.room) { at = a[i] } } }

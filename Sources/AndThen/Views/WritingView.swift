@@ -209,6 +209,10 @@ struct LensBar: View {
           TextField(what == .note ? "Note to yourself about this passage" : "Ask anything about this passage", text: $text)
             .textFieldStyle(.plain).focused($focused).onSubmit { let t = text; text = ""; model.answer(t) }
             .onExitCommand { text = ""; model.stopAsking() }.accessibilityIdentifier("lens.ask.field")
+          if what == .question, !model.agentsHere.isEmpty {
+            @Bindable var m = model
+            Picker("To", selection: $m.askTo) { Text("Claude").tag(""); ForEach(model.agentsHere, id: \.self) { Text($0).tag($0) } }.pickerStyle(.menu).buttonStyle(.borderless).labelsHidden().fixedSize().control("lens.ask.to", "Who to ask")
+          }
         }.font(.body).padding(.horizontal, 16).frame(width: 440, height: 40).floating(Capsule())
           .onAppear { focused = true }.onDisappear { text = "" }
       } else {
@@ -274,7 +278,7 @@ struct LensCard: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
       HStack(alignment: .firstTextBaseline) {
-        Text(card.lens.label).font(.subheadline).foregroundStyle(.secondary)
+        if let b = card.by { Text(b).font(.subheadline.weight(.semibold)).foregroundStyle(model.color(b).color) } else { Text(card.lens.label).font(.subheadline).foregroundStyle(.secondary) }
         Spacer()
         Button { model.closeCard() } label: { Image(systemName: "xmark").font(.caption.weight(.semibold)).foregroundStyle(.secondary) }.buttonStyle(InGlass(pad: 8)).control("card.close", "Close", "esc")
       }.padding(.leading, 20).padding(.trailing, 10).padding(.top, 8)
@@ -285,7 +289,7 @@ struct LensCard: View {
         let words = CardBody(card: card, result: r).padding(.horizontal, 20).padding(.top, 2).padding(.bottom, 12)
         ViewThatFits(in: .vertical) { words; ScrollView { words } }
         HStack(spacing: 2) {
-          Button("Keep in Margin") { model.keepCard() }.buttonStyle(InGlass()).control("card.keep", "Keep in the margin")
+          if card.by == nil { Button("Keep in Margin") { model.keepCard() }.buttonStyle(InGlass()).control("card.keep", "Keep in the margin") }
           Button("Insert Below") { model.insertCard() }.buttonStyle(InGlass()).control("card.insert", "Insert below the passage")
           Spacer()
         }.font(.body.weight(.medium)).padding(.horizontal, 10).padding(.bottom, 10)
@@ -407,7 +411,7 @@ struct NoteView: View {
   let note: Note
   var body: some View {
     VStack(alignment: .leading, spacing: 12) {
-      Text(note.author == "you" ? "Your Note" : note.author.capitalizedFirst).font(.headline)
+      Text(note.author == "you" ? (note.to.map { "You asked \($0)" } ?? "Your Note") : note.author.capitalizedFirst).font(.headline)
       Text(note.text).font(.body).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
       if note.kind == .proposal, let r = note.replacement {
         VStack(alignment: .leading, spacing: 6) {
@@ -415,6 +419,7 @@ struct NoteView: View {
           if r.isEmpty { Text("Cut these words").italic() } else { Text(r) }
         }.font(model.palette.paper.voice(17)).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
       }
+      Thread_(note: note)
       HStack {
         Spacer()
         Button(note.kind == .proposal ? "Dismiss" : "Remove") { model.resolve(note.id, .dismissed) }.control("note.dismiss", "Dismiss this note")
