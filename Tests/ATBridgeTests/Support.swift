@@ -15,7 +15,7 @@ final class FakeHost: AgentHost, @unchecked Sendable {
     switch method {
     case "get_state": return ["open": ["id": "p1", "title": "Mara"], "controls": [Any]()]
     case "read_draft": return ["text": "She said \"no\".\nThe kettle clicked."]
-    case "leave_note": return ["note_id": "n1"]
+    case "leave_note", "reply_to_note": return ["note_id": "n1"]
     case "look_at_app": return ["png_path": png]
     case "echo": return params
     case "big": return ["text": String(repeating: "x", count: Wire.maxMessage)]

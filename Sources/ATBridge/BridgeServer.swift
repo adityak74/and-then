@@ -74,6 +74,8 @@ public final class BridgeServer: @unchecked Sendable {
   }
 
   public func emit(_ event: AgentEvent) { bus.emit(event) }
+  /// Agents listening for `writer.asked`, by display name: the ones the writer can ask from inside the app.
+  public var listeningAgents: [String] { bus.listeners.names }
 
   private func failure() -> ATError { ATError("Agents cannot connect: the socket at \(socketURL.path) could not be opened (\(String(cString: strerror(errno)))).") }
 
@@ -171,7 +173,7 @@ private final class Connection: @unchecked Sendable {
     tasks[key] = Task { [self] in
       var reply: [String: Any] = ["id": id]
       do {
-        reply["result"] = method == "wait_for_event" ? try await waitForEvent(params) : try await host.handle(method: method, params: params, agent: agent)
+        reply["result"] = method == "wait_for_event" ? try await waitForEvent(params, agent) : try await host.handle(method: method, params: params, agent: agent)
       } catch { reply["error"] = Wire.sentence(error) }
       let done = reply
       writes.async { [self] in
@@ -189,7 +191,7 @@ private final class Connection: @unchecked Sendable {
     if !Wire.writeAll(fd, d) { shutdown(fd, SHUT_RDWR) }
   }
 
-  private func waitForEvent(_ p: [String: Any]) async throws -> [String: Any] {
+  private func waitForEvent(_ p: [String: Any], _ agent: String) async throws -> [String: Any] {
     let all = AgentEvent.Name.allCases.map(\.rawValue)
     var names: [String] = []
     if let given = p["names"], !(given is NSNull) {
@@ -199,6 +201,9 @@ private final class Connection: @unchecked Sendable {
     if let odd = names.first(where: { !all.contains($0) }) { throw ATError("There is no event called \(odd). The events are \(all.joined(separator: ", ")).") }
     let seconds = (p["timeout_seconds"] as? NSNumber)?.doubleValue ?? 45
     let timeout = seconds.isFinite ? min(max(seconds, 0), 300) : 45
+    let hears = names.isEmpty || names.contains(AgentEvent.Name.writerAsked.rawValue)
+    if hears { bus.listeners.arrive(agent) }
+    defer { if hears { bus.listeners.leave(agent, gone: Task.isCancelled) } }
     guard let r = await bus.wait(names: Set(names), after: (p["cursor"] as? NSNumber)?.intValue, timeout: timeout) else { throw CancellationError() }
     return r
   }

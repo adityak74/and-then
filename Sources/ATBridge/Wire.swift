@@ -117,6 +117,7 @@ struct LineReader {
 /// Recent events and whoever is waiting for one. Every event has a number that only grows, across app restarts too,
 /// so an agent that passes back the last `cursor` misses nothing that happened while it was working.
 final class EventBus: @unchecked Sendable {
+  let listeners = Listeners()
   typealias Reply = [String: Any]
   private struct Waiter { var names: Set<String>; var done: (Reply?) -> Void }
   private let lock = NSLock()
@@ -161,4 +162,23 @@ final class EventBus: @unchecked Sendable {
     w?.done(cancelled ? nil : ["cursor": now])
   }
   private static func reply(_ seq: Int, _ e: AgentEvent) -> Reply { ["event": e.name.rawValue, "payload": e.payload, "cursor": seq] }
+}
+
+/// Agents the writer can ask something: waiting for `writer.asked` now, or a moment ago (they come back after each event).
+final class Listeners: @unchecked Sendable {
+  private let lock = NSLock(), grace: TimeInterval
+  private var waiting: [String: Int] = [:], last: [String: Date] = [:]
+  init(grace: TimeInterval = 90) { self.grace = grace }
+  func arrive(_ name: String) { lock.lock(); waiting[name, default: 0] += 1; lock.unlock() }
+  func leave(_ name: String, gone: Bool) {
+    lock.lock(); defer { lock.unlock() }
+    waiting[name, default: 1] -= 1
+    if waiting[name]! <= 0 { waiting[name] = nil }
+    last[name] = gone ? nil : Date()
+  }
+  var names: [String] {
+    lock.lock(); defer { lock.unlock() }
+    last = last.filter { Date().timeIntervalSince($0.value) < grace }
+    return Set(waiting.keys).union(last.keys).sorted()
+  }
 }

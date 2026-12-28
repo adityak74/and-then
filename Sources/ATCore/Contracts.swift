@@ -60,6 +60,7 @@ public struct AgentEvent: Sendable {
   public enum Name: String, CaseIterable, Sendable {
     case projectOpened = "project.opened", textSettled = "text.settled", panelDrawn = "panel.drawn", panelFailed = "panel.failed"
     case lensOpened = "lens.opened", lensResult = "lens.result", noteAdded = "note.added", noteResolved = "note.resolved", reelReady = "reel.ready"
+    case writerAsked = "writer.asked"    // payload: note_id, to ("" for anyone), text, quote
   }
   public var name: Name
   public var payload: [String: String]

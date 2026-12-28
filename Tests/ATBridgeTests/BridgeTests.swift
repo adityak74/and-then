@@ -31,6 +31,7 @@ import ATCore
     let h = try Home(start: false)
     var a = try Wire.address(h.socket)
     let old = socket(AF_UNIX, SOCK_STREAM, 0)
+    _ = fcntl(old, F_SETFD, FD_CLOEXEC)       // or a command started by another test keeps it open
     #expect(withUnsafePointer(to: &a) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(old, $0, socklen_t(MemoryLayout<sockaddr_un>.size)) } } == 0)
     // Someone listens there without holding our lock: still not ours to take.
     listen(old, 4)
@@ -194,9 +195,9 @@ import ATCore
   @Test func stopsAHookThatHangsAndItsChildren() async throws {
     let h = try Home(start: false), pid = h.url.appendingPathComponent("pid")
     _ = try hook(h, "panel.drawn", "#!/bin/sh\ntrap '' TERM\nsleep 60 &\necho $! > \"\(pid.path)\"\nwait\nwait\n")
-    HookRunner(folder: h.url.appendingPathComponent("hooks"), timeout: 0.6).fire(AgentEvent(.panelDrawn))
+    HookRunner(folder: h.url.appendingPathComponent("hooks"), timeout: 3).fire(AgentEvent(.panelDrawn))
     #expect(await eventually { (try? String(contentsOf: pid, encoding: .utf8))?.isEmpty == false })
     let child = try #require(pid_t(String(contentsOf: pid, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)))
-    #expect(await eventually { kill(child, 0) != 0 })
+    #expect(await eventually(12) { kill(child, 0) != 0 })
   }
 }

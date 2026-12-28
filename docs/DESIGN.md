@@ -45,6 +45,8 @@ All results are JSON objects. Errors are plain sentences that say what to do nex
 | `open_project` | id | `{id,title}` |
 | `read_draft` | id?, chapter?, beat? | `{text}` |
 | `leave_note` | quote, text | `{note_id}` |
+| `reply_to_note` | note_id, text | `{note_id}`: answers the writer; shown as a card and kept under the note |
+| `look_up_word` | word | `{word, sound, senses}` or `{found: false}` |
 | `propose_edit` | quote, replacement, why | `{note_id}`: waits in the margin, the writer decides |
 | `list_notes` | status? | `{notes:[...]}` |
 | `point_at` | quote, label | `{}`: a coloured marker in the agent's colour for ~12 s |
@@ -117,3 +119,6 @@ While the writer writes, the app comes to understand the piece: who is in it, wh
 
 ## The dictionary
 Open English WordNet (128,000 words with synonyms and opposites) ships in `Resources/Words`; `WordBook.shared.look(word)` in ATCore reads it offline. "Look Up Word" (Cmd-D) shows it for the word at the caret in a card like the lens card. For other languages, `WordBook.system(word)` asks the Mac's own dictionaries. Rebuild with `scripts/words.py`. NOTICE.txt and the Princeton licence must ship with it, and About credits it.
+
+## Working with agents, both ways
+An agent never needs to see or control the screen: everything goes through MCP, the command line tool or hooks. In the other direction the writer can ask a connected agent from inside the app. Ask Anything (Cmd-K) has a quiet "to" choice: Claude, or any agent now connected (one that is calling in or waiting in `wait_for_event`). Asking an agent leaves a note by "you" with `to` set, and emits `writer.asked`. The agent answers with `reply_to_note`, which shows on the lens card in the agent's colour and stays under the note. If no answer has come after two minutes the note simply says "Waiting for Codex". Any note can be replied to in the same way.
