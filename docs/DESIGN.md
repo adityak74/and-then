@@ -61,27 +61,41 @@ Socket protocol: one JSON object per line. Request `{"id":1,"agent":"Codex","met
 
 Control ids (accessibilityIdentifier == id in `get_state.controls` == Agent-view label): `lens.pov lens.extend lens.factcheck lens.question lens.reader lens.ask`, `card.close card.keep card.insert`, `strip.toggle strip.draw strip.style strip.reel`, `drawer.open drawer.new drawer.row.<id>`, `editor.text editor.title`, `view.focus view.agent`, `history.open`, `sync.now`.
 
-## Look: desks
-Nostalgia for the places people first wrote, so anyone in the world can recognise one. On first run the app asks "Where did you first write?" and shows the desks as live miniatures; the choice changes in the View menu and Settings at any time, per person, not per piece. A desk is a complete, coherent room (window chrome, page, type, caret, lens bar, card, strip frame, drawer, sounds), never a colour theme over one layout.
+## Look: Apple designs the app, nostalgia lives in the page
+The app should feel as if Apple's own design team made it: a first-party Mac app with one delightful idea carried all the way through. The frame is modern macOS and never changes. The *page* is a place people remember writing, chosen like a watch face. Where this and an older wording disagree, this wins.
 
-| id | Desk | What makes it |
+### The frame (same for every page)
+- Native window: real traffic lights, unified transparent titlebar, full-height content, system toolbar, menus, sheets, popovers, Settings scene, inspector-style strip that slides. Use the standard component whenever one exists.
+- macOS 26: real Liquid Glass (`glassEffect`, `GlassEffectContainer`, glass button styles) behind `if #available(macOS 26, *)`, only on controls that float above content: the lens bar, the lens card, reel controls. Never on content, never glass on glass. macOS 14 and 15 fall back to system materials.
+- System font (SF) with the standard text styles for all UI, SF Symbols where a symbol is clearer than a word, system accent, semantic colours, 8 pt rhythm, concentric corner radii, continuous corners. Follows light and dark appearance, Increase Contrast, Reduce Transparency, Reduce Motion, VoiceOver, full keyboard access.
+- Deference: while typing, the toolbar and lens bar recede and only the page and the current panel remain. They return on pointer movement.
+- Motion explains: springs, interruptible, matched geometry. The drawer's piece grows into its page; a drawn panel develops into its frame; the card comes from the passage it speaks about and returns to it; changing page turns the sheet over in place.
+- Restraint: one idea per screen, generous margins, few words, sentence-free labels in Apple's title-style capitalisation for menus and buttons. No settings where a good default will do. No badges, banners or tips.
+- The story's light (`MoodColors`) falls softly on the workspace around the page and the strip, like a lamp in the room. Text contrast on the page stays >= 7:1.
+
+### The pages
+First run is one quiet screen: "Where did you first write?" with large, live, swipeable page previews and one button. It is also in the View menu and Settings. Changing it keeps caret, scroll and undo.
+
+| id | Page | What makes it |
 |---|---|---|
-| `office` (default) | Nineties office | Light grey bevelled chrome, a two-row toolbar with real raised buttons, a ruler with tab stops, white page on a grey workspace, a sunken status bar: Page 1, Ln 12, Col 40, words. Lenses are raised toolbar buttons with labels. Card: a small bevelled dialog. |
-| `bluescreen` | Blue screen | Full-window deep blue, light grey monospace text, bright white bold, no chrome except a bottom status line and a function-key strip (`1 View  2 Extend  3 Facts ...`). Block caret. Card: a double-line box drawn in characters. Drawer: a file list with highlight bar. |
-| `onebit` | One-bit desktop | Pure black and white 1984 desktop feel: dithered grey desktop, striped title bar, square close box, hard one-pixel frames, drop-shadow menus. Panels shown dithered to one bit until hovered. |
-| `typewriter` | Typewriter | The sheet rises behind a dark platen, the typing line stays at a fixed height, slightly uneven ink and weight per letter, a paper-guide scale. Margin bell and key sounds, off by default. Card: a slip of paper tucked in the carriage. |
-| `exercisebook` | School exercise book | Ruled lines the text sits exactly on, a red margin rule where notes live, a cover label for the title and subject. For everyone whose first writing app was a pencil. Drawer: a stack of covers. |
+| `office` (default) | Word Processor | A white sheet with a real shadow on a soft grey workspace, a precise ruler with tab stops along its top, page number and line, column at its foot |
+| `exercisebook` | Exercise Book | Ruled lines the text sits exactly on, a red margin rule where notes live, stitched fold; pieces are covers with a handwritten-label field |
+| `bluescreen` | Blue Screen | Deep blue page, pale monospaced text, bold white headings, block caret, one status line |
+| `typewriter` | Typewriter | Sheet rising from a dark platen, typing line at a fixed height, faint per-letter variation in ink, optional key and bell sounds, off at first |
+| `onebit` | One Bit | Black on white with pixel-exact dither and hairline frames; panels dithered until hovered |
+
+A page supplies: surface, type, text metrics, caret, ruler or status line, margin, panel frame and finish, sound, and how a piece looks in the drawer. It does not supply window chrome, toolbars, buttons, cards, menus or dialogs. No fake bevelled buttons, fake title bars or drawn dialogs.
 
 Rules
-- Evoke the era with original drawing. No real product names, logos, icons or copied artwork.
-- The old look is the surface; the behaviour is modern: crisp Retina text, trackpad scrolling, undo, VoiceOver, resizing, full contrast. Old limits are never re-created as inconvenience.
-- The writing column and the strip beside it are in every desk, scroll-synchronised, and every control keeps its id, label and shortcut in every desk. Controls look pressable.
-- The story's light (`MoodColors`) now falls on what surrounds the page: workspace, desk surface, strip ground. `onebit` and `bluescreen` keep their fixed text colours; ink on page is always >= 7:1.
-- The world writes in every script: Arabic and Hebrew run right to left, and Devanagari, Bengali, Tamil, Thai, Chinese, Japanese, Korean and Cyrillic must look right in every desk. Use font cascades (a period face for Latin, a fitting system face for the rest) and never fake letter effects that break joined scripts. Word counts and beats must work for scripts without spaces. Models answer in the language of the draft.
-- Dark appearance: `bluescreen` and `typewriter` are already dark around the page; `office`, `onebit` and `exercisebook` get a night version that still reads as itself.
+- Period detail is precise and quiet: materials suggested by proportion, edge and light, never by heavy texture. If a detail would look like a costume, remove it.
+- Original drawing only. No Apple logo or Apple-owned artwork, and no other real product names, logos or icons.
+- Old limits are never re-created as inconvenience.
+- The writing column and strip are on every page, scroll-synchronised, and every control keeps its id, label and shortcut.
+- The world writes in every script: Arabic and Hebrew run right to left, and Devanagari, Bengali, Tamil, Thai, Chinese, Japanese, Korean and Cyrillic look right on every page. Font cascades (a period face for Latin, a fitting system face for the rest); no letter effects that break joined scripts. Models answer in the language of the draft.
+- Every page has a light and a dark appearance that still reads as itself (`bluescreen` may be the same in both).
 
-What stays from the first design
-- The drawer's idea: unfinished work is listed by its *last written line* with a blinking caret after it, plus title, words and when it was left, and its latest panels. Each desk draws it its own way. Clicking puts the caret right after that line. A piece can be played as a reel from here.
-- The lens card: just under the passage, never takes keyboard focus. Esc closes. Goes away about 25 s after arriving unless hovered, or once ~40 characters are typed after it arrives. Cmd-0 recalls. Keep puts it in the margin; Insert (explicit only) puts text on a new line after the passage. Lens controls fade back while typing where the desk allows it.
-- Respect Reduce Motion, VoiceOver labels. UI text is sentence case, plain words, 12 pt or larger.
+### Kept
+- The drawer (home): unfinished work is led by its *last written line*, large, with a blinking caret after it, then title, words, when it was left, and its latest panels. Clicking puts the caret right after that line. A piece can be played as a reel from here.
+- The lens card: just under the passage, never takes keyboard focus. Esc closes. Goes away about 25 s after arriving unless hovered, or once ~40 characters are typed after it arrives. Cmd-0 recalls. Keep puts it in the margin; Insert (explicit only) puts text on a new line after the passage.
+- UI text is plain words, 11 pt or larger (system styles).
 - Turn off on the text view: inline predictions, text completion, Writing Tools.
