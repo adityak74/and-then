@@ -9,7 +9,7 @@ enum Paper: String, CaseIterable, Identifiable {
   case office, exercisebook, bluescreen, typewriter, onebit
   var id: String { rawValue }
   /// Pages offered in the picker, the View menu and Settings.
-  static let offered: [Paper] = ProcessInfo.processInfo.environment["ANDTHEN_ALL_PAGES"] != nil ? allCases : [.office]
+  static let offered: [Paper] = ProcessInfo.processInfo.environment["ANDTHEN_ALL_PAGES"] != nil ? allCases : [.office, .exercisebook]
 
   var label: String {
     switch self {
@@ -179,6 +179,11 @@ enum Fonts {
     return f
   }
   static func bold(_ f: NSFont) -> NSFont { NSFontManager.shared.convert(f, toHaveTrait: .boldFontMask) }
-  static func italic(_ f: NSFont) -> NSFont { NSFontManager.shared.convert(f, toHaveTrait: .italicFontMask) }
+  static func italic(_ f: NSFont) -> NSFont {
+    let i = NSFontManager.shared.convert(f, toHaveTrait: .italicFontMask)
+    if i.fontDescriptor.symbolicTraits.contains(.italic) { return i }
+    // No slanted cut: lean the upright one.
+    return NSFont(descriptor: f.fontDescriptor.withMatrix(AffineTransform(m11: 1, m12: 0, m21: 0.2, m22: 1, tX: 0, tY: 0)), size: f.pointSize) ?? f
+  }
   static func sized(_ f: NSFont, _ s: CGFloat) -> NSFont { NSFontManager.shared.convert(f, toSize: s) }
 }

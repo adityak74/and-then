@@ -4,6 +4,8 @@ import ATCore
 extension NSAttributedString.Key {
   /// Which colour of the page a run is painted with; resolved while drawing, so light can change without touching the text.
   static let role = NSAttributedString.Key("andthen.role")
+  /// Meant to be bold. A face without a bold cut gets a little more ink while drawing.
+  static let heavy = NSAttributedString.Key("andthen.heavy")
 }
 enum Role: Int { case ink, faint, accent, bright, mark }
 
@@ -76,10 +78,11 @@ struct Styler {
 
   // MARK: Markdown
 
+  // Letters may not touch the outside of a mark, except in scripts that write without spaces.
   private static let inline: [(NSRegularExpression, Int)] = [
-    (try! NSRegularExpression(pattern: #"(?<![\\*\w])(\*\*\*)(?=[^\s*])(.+?)(?<=[^\s*])\1(?![*\w])"#), 4),
-    (try! NSRegularExpression(pattern: #"(?<![\\*\w])(\*\*|__)(?=[^\s*])(.+?)(?<=\S)\1(?![*\w])"#), 0),
-    (try! NSRegularExpression(pattern: #"(?<![\\*_\w])([*_])(?![\s*_])(.+?)(?<![\s*_\\])\1(?![*_\w])"#), 1),
+    (try! NSRegularExpression(pattern: #"(?<![\\*[\w--[\p{Han}\p{Hiragana}\p{Katakana}\p{Hangul}\p{Thai}ー]]])(\*\*\*)(?=[^\s*])(.+?)(?<=[^\s*])\1(?![*[\w--[\p{Han}\p{Hiragana}\p{Katakana}\p{Hangul}\p{Thai}ー]]])"#), 4),
+    (try! NSRegularExpression(pattern: #"(?<![\\*[\w--[\p{Han}\p{Hiragana}\p{Katakana}\p{Hangul}\p{Thai}ー]]])(\*\*|__)(?=[^\s*])(.+?)(?<=\S)\1(?![*[\w--[\p{Han}\p{Hiragana}\p{Katakana}\p{Hangul}\p{Thai}ー]]])"#), 0),
+    (try! NSRegularExpression(pattern: #"(?<![\\*_[\w--[\p{Han}\p{Hiragana}\p{Katakana}\p{Hangul}\p{Thai}ー]]])([*_])(?![\s*_])(.+?)(?<![\s*_\\])\1(?![*_[\w--[\p{Han}\p{Hiragana}\p{Katakana}\p{Hangul}\p{Thai}ー]]])"#), 1),
     (try! NSRegularExpression(pattern: #"\[([^\]\n]+)\](\([^)\n]+\))"#), 2),
     (try! NSRegularExpression(pattern: #"`([^`\n]+)`"#), 3),
   ]
@@ -94,7 +97,7 @@ struct Styler {
       var n = 0
       while first + n < NSMaxRange(p), s.character(at: first + n) == 35 { n += 1 }
       if n <= 6, first + n < NSMaxRange(p), s.character(at: first + n) == 32 {
-        t.addAttributes([.font: spec.heading(n), .role: Role.bright.rawValue], range: p)
+        t.addAttributes([.font: spec.heading(n), .role: Role.bright.rawValue, .heavy: true], range: p)
         t.addAttribute(.role, value: Role.mark.rawValue, range: NSRange(location: first, length: n))
         return
       }
@@ -123,7 +126,7 @@ struct Styler {
           t.enumerateAttribute(.font, in: inner) { v, r, _ in
             if let f = v as? NSFont { t.addAttribute(.font, value: what == 1 ? Fonts.italic(f) : what == 4 ? Fonts.italic(Fonts.bold(f)) : f.fontName == spec.font.fontName ? spec.bold : Fonts.bold(f), range: r) }
           }
-          if what != 1 { t.addAttribute(.role, value: Role.bright.rawValue, range: inner) }
+          if what != 1 { t.addAttributes([.role: Role.bright.rawValue, .heavy: true], range: inner) }
           dim(NSRange(location: full.location, length: k)); dim(NSRange(location: NSMaxRange(full) - k, length: k))
         case 2:
           t.addAttribute(.role, value: Role.accent.rawValue, range: at(1))
@@ -146,7 +149,7 @@ struct Styler {
     let em = spec.cell, room = spec.column
     let whole = NSRange(location: 0, length: (line as NSString).length)
     if line.hasPrefix("#") || line.hasPrefix("=") { t.addAttributes([.font: line.hasPrefix("#") ? spec.bold : spec.italic, .role: Role.faint.rawValue], range: p); return }
-    if Styler.scene.firstMatch(in: line, range: whole) != nil { t.addAttributes([.font: spec.bold, .role: Role.bright.rawValue], range: p); inDialogue = false; return }
+    if Styler.scene.firstMatch(in: line, range: whole) != nil { t.addAttributes([.font: spec.bold, .role: Role.bright.rawValue, .heavy: true], range: p); inDialogue = false; return }
     if line.hasPrefix(">"), line.hasSuffix("<") { t.addAttribute(.paragraphStyle, value: para { $0.alignment = .center }, range: p); return }
     let caps = line.contains(where: \.isUppercase) && !line.contains(where: \.isLowercase)
     if line.hasPrefix(">") || (previousBlank && caps && line.hasSuffix("TO:")) { t.addAttribute(.paragraphStyle, value: para { $0.alignment = .right }, range: p); return }

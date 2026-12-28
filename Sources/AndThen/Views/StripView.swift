@@ -132,7 +132,7 @@ struct PanelView: View {
       } else if model.art.failed.contains(where: { $0.hasPrefix(panel.id) }) { Text("This picture is missing").font(.callout).foregroundStyle(.secondary) }
     }
     .frame(width: width, height: height).clipShape(RoundedRectangle(cornerRadius: corner(paper), style: .continuous))
-    .modifier(FrameLook(paper: paper, colors: palette.c, on: framed))
+    .modifier(FrameLook(paper: paper, colors: palette.c, on: framed, small: width < 120))
     .onContinuousHover { h in
       switch h {
       case .active(let p): if !over { withAnimation(Motion.quick) { over = true } }; if !Motion.still { withAnimation(.interactiveSpring(duration: 0.3)) { lean = CGSize(width: 0.5 - p.x / width, height: 0.5 - p.y / height) } }
@@ -151,13 +151,14 @@ struct PanelView: View {
 /// How each page holds a picture: plain, taped in, glowing on glass, mounted with a white border, or a hairline.
 private struct FrameLook: ViewModifier {
   let paper: Paper, colors: PageColors, on: Bool
+  var small = false
   func body(content: Content) -> some View {
     if !on { content } else {
       switch paper {
       case .office: content.overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(.black.opacity(0.12), lineWidth: 0.5)).shadow(color: .black.opacity(0.18), radius: 10, y: 4)
-      case .exercisebook: content.shadow(color: .black.opacity(0.2), radius: 6, y: 3).overlay(alignment: .top) { Tape().offset(y: -9) }
+      case .exercisebook: content.shadow(color: .black.opacity(0.2), radius: 6, y: 3).overlay(alignment: .top) { if !small { Tape().offset(y: -9) } }
       case .bluescreen: content.overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(RGB(hex: 0x8FA0FF).color.opacity(0.5), lineWidth: 1)).shadow(color: .black.opacity(0.22), radius: 12, y: 5)
-      case .typewriter: content.overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(.white, lineWidth: 5)).overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(.black.opacity(0.12), lineWidth: 0.5)).shadow(color: .black.opacity(0.22), radius: 8, y: 4)
+      case .typewriter: content.overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Color(white: colors.isDark ? 0.74 : 1), lineWidth: small ? 2 : 5)).overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(.black.opacity(0.12), lineWidth: 0.5)).shadow(color: .black.opacity(0.22), radius: 8, y: 4)
       case .onebit: content.overlay(Rectangle().strokeBorder(colors.ink.color, lineWidth: 1))
       }
     }

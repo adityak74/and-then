@@ -45,9 +45,14 @@ final class DraftLayoutManager: NSLayoutManager, NSLayoutManagerDelegate {
   override func showCGGlyphs(_ glyphs: UnsafePointer<CGGlyph>, positions: UnsafePointer<CGPoint>, count: Int, font: NSFont, textMatrix: CGAffineTransform,
                              attributes: [NSAttributedString.Key: Any], in ctx: CGContext) {
     var c: RGB
-    switch Role(rawValue: attributes[.role] as? Int ?? 0) ?? .ink { case .ink: c = colors.ink; case .faint: c = colors.faint; case .accent: c = colors.accent; case .bright: c = colors.bright; case .mark: c = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast ? colors.faint : colors.ink.mix(colors.page, 0.76) }
+    switch Role(rawValue: attributes[.role] as? Int ?? 0) ?? .ink { case .ink: c = colors.ink; case .faint: c = colors.faint; case .accent: c = colors.accent; case .bright: c = colors.bright; case .mark: c = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast ? colors.faint : colors.ink.mix(colors.page, RGB.white.contrast(colors.page) > RGB.black.contrast(colors.page) ? 0.6 : 0.76) }
     if dim { c = c.mix(colors.page, 0.68) }
     ctx.setFillColor(c.cg)
+    if attributes[.heavy] != nil, !font.fontDescriptor.symbolicTraits.contains(.bold) {
+      ctx.saveGState(); defer { ctx.restoreGState() }
+      ctx.setTextDrawingMode(.fillStroke); ctx.setStrokeColor(c.cg); ctx.setLineWidth(font.pointSize * 0.045); ctx.setLineJoin(.round)
+      super.showCGGlyphs(glyphs, positions: positions, count: count, font: font, textMatrix: textMatrix, attributes: attributes, in: ctx); return
+    }
     guard let face = unevenFace, font.fontName.hasPrefix(face), !dim else {
       super.showCGGlyphs(glyphs, positions: positions, count: count, font: font, textMatrix: textMatrix, attributes: attributes, in: ctx); return
     }

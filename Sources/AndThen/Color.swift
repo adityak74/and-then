@@ -44,6 +44,7 @@ struct PageColors: Equatable {
   var page = RGB.white, ink = RGB.black, faint = RGB.black, accent = RGB.black, bright = RGB.black, rule = RGB.black, margin = RGB.black
   /// The one solid object some pages have: a book cover, a platen.
   var body = RGB.black
+  var isDark: Bool { RGB.white.contrast(room) > RGB.black.contrast(room) }
 
   func mix(_ o: PageColors, _ t: Double) -> PageColors {
     if t >= 1 { return o }
