@@ -2,6 +2,42 @@ import Foundation
 import Testing
 @testable import ATWindows
 
-@Suite struct DoorTests {
-  @Test func unknownCallsAnswerPlainly() { #expect(Core.shared.now("nonsense", [:]).contains("error")) }
+/// The door as the C# app uses it: a name and a JSON object in, a JSON object out.
+@Suite(.serialized) struct DoorTests {
+  static let home: URL = {
+    let u = FileManager.default.temporaryDirectory.appendingPathComponent("at-door-\(UUID().uuidString)", isDirectory: true)
+    #if os(Windows)
+    _ = _putenv_s("ANDTHEN_HOME", u.path)
+    #else
+    setenv("ANDTHEN_HOME", u.path, 1)
+    #endif
+    return u
+  }()
+  init() { _ = Self.home }
+  private func now(_ m: String, _ p: Object = [:]) throws -> Any {
+    let o = try #require(JSONSerialization.jsonObject(with: Data(Core.shared.now(m, p).utf8)) as? Object)
+    if let e = o["error"] as? String { throw Said(e) }
+    return try #require(o["ok"])
+  }
+  struct Said: Error { let text: String; init(_ t: String) { text = t } }
+
+  @Test func unknownCallsAnswerPlainly() { #expect(Core.shared.now("nonsense", [:]) == #"{"error":"There is no nonsense."}"#) }
+  @Test func aPieceKeepsItsWordsByteForByte() throws {
+    let p = try #require(now("create", ["title": "Kettle", "kind": "story", "text": ""]) as? Object), id = try #require(p["id"] as? String)
+    let words = "# Café\n\nשלום 👩‍👩‍👧 \u{2028}“so”\\ \"it\" went\n"
+    _ = try now("saveText", ["id": id, "text": words])
+    #expect(try now("text", ["id": id]) as? String == words)
+    let folder = Self.home.appendingPathComponent("Library/\(id)")
+    #expect(try Data(contentsOf: folder.appendingPathComponent("draft.md")) == Data(words.utf8))
+    _ = try now("trash", ["id": id])
+    #expect(throws: Said.self) { try now("text", ["id": id]) }
+    let entry = try #require((now("trashed") as? [Object])?.first?["entry"] as? String)
+    _ = try now("putBack", ["entry": entry])
+    #expect(try now("text", ["id": id]) as? String == words)
+  }
+  @Test func placesAreCountedAsTheAppCountsThem() throws {
+    let o = try #require(now("wordAt", ["text": "👩‍👩‍👧 the kettle", "at": 14]) as? Object)
+    #expect(o["start"] as? Int == 13 && o["length"] as? Int == 6)
+  }
+  @Test func dictionaryAnswers() throws { #expect(((try now("word", ["word": "kettle"]) as? Object)?["senses"] as? [Object])?.isEmpty == false) }
 }

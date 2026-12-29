@@ -72,9 +72,6 @@ static class Ui {
     Child = child, CornerRadius = new(radius), BorderThickness = new(1), Background = Theme("AcrylicInAppFillColorDefaultBrush"), BorderBrush = Theme("SurfaceStrokeColorFlyoutBrush"),
     Shadow = new ThemeShadow(), Translation = new(0, 0, 32),
   };
-  public static void Accelerator(this UIElement e, VirtualKey key, VirtualKeyModifiers m, Func<bool> run) {
-    var a = new KeyboardAccelerator { Key = key, Modifiers = m }; a.Invoked += (_, x) => x.Handled = run(); e.KeyboardAccelerators.Add(a);
-  }
   /// Says something to people who use a screen reader.
   public static void Announce(UIElement from, string text, bool now = false) {
     try { (Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer.FromElement(from) ?? Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer.CreatePeerForElement(from))?.RaiseNotificationEvent(Microsoft.UI.Xaml.Automation.Peers.AutomationNotificationKind.Other, now ? Microsoft.UI.Xaml.Automation.Peers.AutomationNotificationProcessing.ImportantMostRecent : Microsoft.UI.Xaml.Automation.Peers.AutomationNotificationProcessing.MostRecent, text, "andthen"); } catch { }

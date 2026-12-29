@@ -5,10 +5,17 @@ $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms, System.Drawing
 Add-Type -Namespace W -Name U -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h); [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow(); [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();'
 [W.U]::SetProcessDPIAware() | Out-Null
-try { Set-DisplayResolution -Width 1600 -Height 1000 -Force | Out-Null } catch { try { Set-DisplayResolution -Width 1920 -Height 1080 -Force | Out-Null } catch { "The screen stays as it is: $_" } }
+Add-Type -Namespace W -Name D -MemberDefinition @'
+[StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] public struct Mode { [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string name; public short v, d, size, extra; public int fields, x, y, o, f; public short c, du, yr, tt, co; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string form; public short px; public int bits, w, h, fl, hz, a, b, g, i, r1, r2, pw, ph; }
+[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern bool EnumDisplaySettingsW(string n, int i, ref Mode m);
+[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int ChangeDisplaySettingsW(ref Mode m, int f);
+public static string Wide() { var m = new Mode(); m.size = (short)Marshal.SizeOf(typeof(Mode)); Mode best = m; for (int i = 0; EnumDisplaySettingsW(null, i, ref m); i++) if (m.w <= 1600 && m.h <= 1200 && m.w * m.h > best.w * best.h) best = m; return best.w + " x " + best.h + ": " + ChangeDisplaySettingsW(ref best, 0); }
+'@
+"Screen: $([W.D]::Wide())"
 New-Item -ItemType Directory -Force $Out | Out-Null
 $library = Join-Path ([IO.Path]::GetTempPath()) "andthen-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
 $env:ANDTHEN_HOME = $library; $exe = Resolve-Path "$App/AndThen.exe"
+$google = Start-Process python -ArgumentList "`"$PSScriptRoot\fake-google.py`"", 8765 -PassThru -WindowStyle Hidden; $env:ANDTHEN_FAKE_GOOGLE = 'http://127.0.0.1:8765'
 $A = [System.Windows.Automation.AutomationElement]; $script:p = $null; $failed = [Collections.Generic.List[string]]::new()
 
 function Shot([string]$name) {
@@ -41,7 +48,7 @@ function Front { foreach ($w in Windows) { if ($w.Current.NativeWindowHandle) { 
 function Keys([string]$k) { Front; [System.Windows.Forms.SendKeys]::SendWait($k); Start-Sleep -Milliseconds 300 }
 function Focus-Draft { Front; (Find 'draft').SetFocus(); Start-Sleep -Milliseconds 200 }
 function Text-Of($e) { $x = $null; if ($e.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$x)) { $x.Current.Value } elseif ($e.TryGetCurrentPattern([System.Windows.Automation.TextPattern]::Pattern, [ref]$x)) { $x.DocumentRange.GetText(-1) } else { $e.Current.Name } }
-function Drafts { Get-ChildItem -Recurse -File $library -Filter 'text.*' -ErrorAction SilentlyContinue | Where-Object { $_.FullName -notmatch 'history|trash' } | ForEach-Object { [IO.File]::ReadAllText($_.FullName) } }
+function Drafts { Get-ChildItem -Recurse -File $library -Filter 'draft.*' -ErrorAction SilentlyContinue | Where-Object { $_.FullName -notmatch 'snapshots|[Tt]rash' } | ForEach-Object { [IO.File]::ReadAllText($_.FullName) } }
 function Check([bool]$ok, [string]$what) { if ($ok) { "    ok: $what" } else { throw $what } }
 function Start-App { $script:p = Start-Process $exe -PassThru }
 function Close-App { if ($script:p -and -not $script:p.HasExited) { foreach ($w in Windows) { $x = $null; if ($w.TryGetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern, [ref]$x)) { $x.Close() } }; if (-not $script:p.WaitForExit(10000)) { $script:p.Kill(); throw 'The app did not close by itself.' } } }
@@ -80,7 +87,7 @@ Step 'Ask, fact check, first reader' {
 }
 Step 'The dictionary' { Focus-Draft; Keys '^{HOME}{DOWN}{DOWN}{RIGHT}{RIGHT}{RIGHT}{RIGHT}{RIGHT}{RIGHT}^d'; Find 'word' | Out-Null; Shot '12-dictionary'; Keys '{ESC}' }
 Step 'Find' { Focus-Draft; Keys '^f'; Find 'find.text' | Out-Null; Keys 'KETTLE'; Start-Sleep 1; Check ((Find 'find.count').Current.Name -match '^\d of 2$') "found both: $((Find 'find.count').Current.Name)"; Shot '13-find'; Keys '{ESC}'; Gone 'find.text' }
-Step 'The story' { Focus-Draft; Keys '^%2'; Find 'story.panel' | Out-Null; Start-Sleep 12; Shot '14-story'; $b = Try-Find 'Mara. Sets out two cups by habit' -Name; if (-not $b) { $r = Try-Find 'story.catchup'; if ($r) { Press $r; Start-Sleep 8 }; $b = Find 'Mara. Sets out two cups by habit' -Name }; Press $b; Find 'story.back' | Out-Null; Shot '15-story-person' }
+Step 'The story' { Focus-Draft; Keys '^+2'; Find 'story.panel' | Out-Null; Start-Sleep 12; Shot '14-story'; $b = Try-Find 'Mara. Sets out two cups by habit' -Name; if (-not $b) { $r = Try-Find 'story.catchup'; if ($r) { Press $r; Start-Sleep 8 }; $b = Find 'Mara. Sets out two cups by habit' -Name }; Press $b; Find 'story.back' | Out-Null; Shot '15-story-person' }
 Step 'A drawing' { Focus-Draft; Keys '^{HOME}{DOWN}{DOWN}'; Keys '^+d'; Start-Sleep 8; Shot '16-strip' ; Check (@(Get-ChildItem -Recurse $library -Filter 'panels.json' | Where-Object Length -gt 100).Count -eq 1) 'the panel is filed with the piece' }
 Step 'An agent' {
   $mcp = "$App/andthen-mcp.exe"; $env:ANDTHEN_AGENT = 'Scout'
@@ -98,6 +105,14 @@ Step 'Dark' {
   Start-Sleep 1; Keys '^,'; Start-Sleep 1; Shot '21-dark-settings'; Keys '{ESC}'; Start-Sleep 1; Shot '22-dark-writing'; Keys '^+f'; Shot '23-focus'; Keys '{ESC}'
 }
 Step 'History and versions' { Focus-Draft; Keys '^h'; Start-Sleep 2; Shot '24-history'; Keys '{ESC}' }
+Step 'Google Drive, with a stand-in for Google' {
+  Keys '^,'; Choose 'set.sync' 'Google Drive'; $c = Find 'drive.connect'
+  if (Try-Find 'drive.client') { (Find 'drive.client').GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('client'); (Find 'drive.secret').GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('secret') }
+  Press $c; Find 'drive.disconnect' 40 | Out-Null; for ($n = 0; $n -lt 40 -and -not (Get-Content -Raw "$library/prefs.json").Contains('"lastSync"'); $n++) { Start-Sleep -Milliseconds 500 }
+  Get-Process msedge -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue; Front; Start-Sleep 1; Shot '30-drive'
+  Check ((Get-Content -Raw "$library/prefs.json").Contains('"lastSync"')) 'the library was synced'; Check (-not (Select-String -Path "$library/*.json" -Pattern 'refresh|access"' -Quiet)) 'no sign-in is kept in a file'
+  Press 'drive.disconnect'; Choose 'set.sync' 'Nothing'; Keys '{ESC}'
+}
 Step 'All writing' {
   Focus-Draft; Keys '^{END} She let it ring.'; Keys '^l'; if (-not (Try-Find 'next.field')) { Start-Sleep 1 }; Find 'next.field' | Out-Null; Shot '25-line-for-next-time'; Keys 'the neighbour knocks{ENTER}'
   Find 'new' | Out-Null; Start-Sleep 1; Keys '^n'; Find 'draft' | Out-Null; Keys 'A second piece, just begun.'; Start-Sleep 1; Keys '^l'; Find 'new' | Out-Null; Start-Sleep 2; Shot '26-drawer-dark'
@@ -110,6 +125,7 @@ Step 'After a crash' { Focus-Draft; Keys '^{END} Last words.'; Start-Sleep 1; $s
 Step 'Closing' { Close-App }
 
 if ($script:p -and -not $script:p.HasExited) { $script:p.Kill() }
+Stop-Process $google -ErrorAction SilentlyContinue
 Get-ChildItem -Recurse -File $library -ErrorAction SilentlyContinue | ForEach-Object { "$($_.FullName.Substring($library.Length)) $($_.Length)" }
 foreach ($f in 'errors.log', 'prefs.json') { if (Test-Path "$library/$f") { "--- $f"; Get-Content -Raw "$library/$f" } }
 "$($failed.Count) of the steps failed."; $failed | ForEach-Object { "  $_" }

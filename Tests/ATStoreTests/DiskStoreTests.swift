@@ -3,6 +3,16 @@ import Foundation
 import Testing
 @testable import ATStore
 
+#if os(Windows)
+import WinSDK
+/// Ends this process at once, with no chance to finish anything, as Task Manager does.
+private func dieNow() { TerminateProcess(GetCurrentProcess(), 9) }
+private let killed = ExitTest.Condition.exitCode(9)
+#else
+private func dieNow() { kill(getpid(), SIGKILL) }
+private let killed = ExitTest.Condition.signal(SIGKILL)
+#endif
+
 /// A fresh folder, removed when the test is done with it.
 final class Temp {
   let url = FileManager.default.temporaryDirectory.appendingPathComponent("at-test-\(UUID().uuidString)", isDirectory: true).resolvingSymlinksInPath()
@@ -203,10 +213,10 @@ func get(_ url: URL) -> String? { (try? Data(contentsOf: url)).map { String(deco
   @Test(arguments: [40, 95, 170]) func killedWhileSaving(ms: Int) async throws {
     let library = temp["Library"].path
     let p = try store.create(title: "A", kind: .story, text: "start")
-    await #expect(processExitsWith: .signal(SIGKILL)) { [library = library as String, id = p.id as String, ms = ms as Int] in
+    await #expect(processExitsWith: killed) { [library = library as String, id = p.id as String, ms = ms as Int] in
       let s = DiskStore(library: URL(fileURLWithPath: library))
       _ = CrashGuard(root: URL(fileURLWithPath: library)).begin()
-      Thread.detachNewThread { usleep(UInt32(ms) * 1000); kill(getpid(), SIGKILL) }
+      Thread.detachNewThread { Thread.sleep(forTimeInterval: Double(ms) / 1000); dieNow() }
       var i = 0
       while true { i += 1; try s.saveText("begin \(i) " + String(repeating: "\(i) ", count: 20_000) + "end \(i)", for: id) }
     }
@@ -229,7 +239,7 @@ func get(_ url: URL) -> String? { (try? Data(contentsOf: url)).map { String(deco
     // Another copy that is still running is not a crash, and keeps its marker.
     let other = try Process.run(sleeper.0, arguments: sleeper.1)
     defer { other.terminate() }
-    try put(CrashGuard.identity(other.processIdentifier)!, temp["running"])
+    try put(CrashGuard.identity(CrashGuard.PID(other.processIdentifier))!, temp["running"])
     let b = CrashGuard(root: temp.url)
     #expect(!b.begin()); b.end()
     #expect(get(temp["running"]) != nil)

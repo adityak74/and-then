@@ -9,3 +9,10 @@ The [MIT licence](LICENSE) covers the code of And Then. It does not cover the fo
 - Klee One: SIL Open Font License, `Resources/Fonts/KleeOne-OFL.txt`
 - Nanum Pen Script: SIL Open Font License, `Resources/Fonts/NanumPenScript-OFL.txt`
 - The dictionary: Open English WordNet (CC BY 4.0) and Princeton WordNet, `Resources/Words/NOTICE.txt`
+
+**In the Windows app** (`windows/`), which carries these beside the program:
+
+- Windows App SDK and WinUI 3, by Microsoft: the Microsoft Software License Terms for the Windows App SDK, which allow it to be shipped with an app
+- .NET, by the .NET Foundation and contributors: MIT
+- The Swift runtime, Foundation, Dispatch and swift-foundation-icu, by the Swift project: Apache License 2.0 with Runtime Library Exception, and the Unicode License for ICU
+- The installer is made with Inno Setup by Jordan Russell and Martijn Laan, under the Inno Setup License

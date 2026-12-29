@@ -16,10 +16,10 @@ partial class WritingRoom : Grid {
   readonly TextBlock aside = new() { IsHitTestVisible = false, TextWrapping = TextWrapping.Wrap, MaxLines = 2, TextTrimming = TextTrimming.WordEllipsis };
   readonly TextBlock status = new() { HorizontalAlignment = HorizontalAlignment.Center, FontSize = 12 };
   FrameworkElement? card; string? cardFor; readonly List<(string Id, FrameworkElement View)> marks = [];
-  readonly Strip strip; readonly StoryPanel story; bool left;
+  readonly Border statusPill; readonly Strip strip; readonly StoryPanel story; bool left;
 
   public WritingRoom(MainWindow w) {
-    this.w = w; m = w.Model; strip = new(m); story = new(m);
+    this.w = w; m = w.Model; strip = new(m); story = new(m); statusPill = Pill(status);
     ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) }); ColumnDefinitions.Add(new() { Width = GridLength.Auto });
     Children.Add(page.At(0, 0)); Children.Add(side.At(0, 1));
     page.Children.Add(m.Draft); page.Children.Add(foot); page.Children.Add(find);
@@ -84,13 +84,13 @@ partial class WritingRoom : Grid {
     last.Children.Clear(); var c = m.Draft.Colors;
     if (m.Foot is { } t) { var x = Ui.Text(t).Id("page.foot"); x.TextWrapping = TextWrapping.NoWrap; x.HorizontalAlignment = HorizontalAlignment.Center; last.Children.Add(Pill(x)); Ui.Announce(last, t); }
     else if (m.StoryLine is { } s) { var b = Ui.Link(s, () => { m.StoryLine = null; m.StoryDo(new { @do = "openNotice" }); m.Show("story"); }).Id("story.notice", $"Noticed: {s}. Opens the story."); b.HorizontalAlignment = HorizontalAlignment.Center; b.MaxWidth = 460; last.Children.Add(b); After20(s); }
-    else if (m.Prefs.Paper is "office" or "bluescreen" && !m.FocusMode) { last.Children.Add(Pill(status)); Status(); }
+    else if (m.Prefs.Paper is "office" or "bluescreen" && !m.FocusMode) { last.Children.Add(statusPill); Status(); }
     Aside();
   }
-  static Border Pill(TextBlock t) { (t.Parent as Border)?.Child = null; return new() { Child = t, Background = Ui.Theme("LayerOnAcrylicFillColorDefaultBrush"), CornerRadius = new(12), Padding = new(12, 1, 12, 2), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }; }
+  static Border Pill(TextBlock t) { return new() { Child = t, Background = Ui.Theme("LayerOnAcrylicFillColorDefaultBrush"), CornerRadius = new(12), Padding = new(12, 1, 12, 2), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }; }
   void After20(string s) { var t = DispatcherQueue.CreateTimer(); t.Interval = TimeSpan.FromSeconds(12); t.IsRepeating = false; t.Tick += (_, _) => { if (m.StoryLine == s) { m.StoryLine = null; Foot(); } }; t.Start(); }
   void Status() {
-    if (status.Parent == null || m.Draft.Where(m.Draft.Selection with { Length = 0 }) is not { } r) return; var d = m.Draft;
+    if (last.Children.FirstOrDefault() != statusPill || m.Draft.Where(m.Draft.Selection with { Length = 0 }) is not { } r) return; var d = m.Draft;
     int line = Math.Max(1, (int)Math.Round((d.Scroll + r.Y - d.Spec.Top) / d.Spec.Line) + 1), column = Math.Max(1, (int)Math.Round((r.X - d.Left) / d.Spec.Cell) + 1);
     var t = m.Prefs.Paper == "bluescreen" ? $"Line {line}     Column {column}" : $"Page {(line - 1) / 40 + 1}     Line {line}"; if (status.Text != t) status.Text = t;
   }

@@ -24,7 +24,7 @@ partial class FirstRoom : Grid {
     var m = w.Model; var pick = m.Prefs.Paper;
     var pages = new GridView { SelectionMode = ListViewSelectionMode.Single, HorizontalAlignment = HorizontalAlignment.Center, IsItemClickEnabled = false }.Id("pages", "Pages");
     foreach (var p in Papers.All) {
-      var c = Papers.Colors(p, m.Dark, null, m.Strong); var t = Sheets.Voice("She set out two cups before she remembered.", p, 17, c.Ink); t.Margin = new(p == "exercisebook" ? 40 : 22, 24, 18, 18);
+      var c = Papers.Colors(p, m.Dark, null, m.Strong); var t = Sheets.Voice("She set out two cups before she remembered.", p, p == "exercisebook" ? 15 : 17, c.Ink); t.Margin = new(p == "exercisebook" ? 38 : 22, 20, 14, 12);
       var item = new GridViewItem { Tag = p, Padding = new(8), Content = Ui.Column(8, Sheets.Make(p, m.Dark, t, 176, 132), Center(Ui.Strong(Papers.Label(p))), Center(Ui.Quiet(Papers.Memory(p)))) };
       AutomationProperties.SetName(item, $"{Papers.Label(p)}. {Papers.Memory(p)}"); AutomationProperties.SetAutomationId(item, "page." + p); pages.Items.Add(item);
       if (p == pick) pages.SelectedItem = item;

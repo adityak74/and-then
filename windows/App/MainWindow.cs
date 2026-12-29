@@ -49,10 +49,11 @@ partial class MainWindow : Window {
   public XamlRoot Root => root.XamlRoot;
   public Model Model => model;
   public void Forward() { if (AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized } o) o.Restore(); AppWindow.Show(); Activate(); }
-  void Theme() { model.Dark = root.ActualTheme == ElementTheme.Dark; drop.BorderBrush = Ui.Theme("AccentFillColorDefaultBrush"); model.Dress(); Show(Part.Drawer); }
+  void Theme() { model.Dark = root.ActualTheme == ElementTheme.Dark; if (AppWindow.TitleBar is { } t) t.PreferredTheme = model.Dark ? TitleBarTheme.Dark : TitleBarTheme.Light; drop.BorderBrush = Ui.Theme("AccentFillColorDefaultBrush"); model.Dress(); Show(Part.Drawer); }
 
   void Place(bool background) {
-    var k = Scale; AppWindow.Resize(new((int)(1200 * k), (int)(820 * k)));
+    var k = Scale; var area = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Primary).WorkArea; int w0 = Math.Min((int)(1200 * k), area.Width - 40), h0 = Math.Min((int)(820 * k), area.Height - 40);
+    AppWindow.MoveAndResize(new(area.X + (area.Width - w0) / 2, area.Y + (area.Height - h0) / 2, w0, h0));
     if (model.Prefs.Window is { Length: 4 } w && DisplayArea.FindAll() is { } all) {
       var r = new RectInt32(w[0], w[1], w[2], w[3]);
       for (var i = 0; i < all.Count; i++) { var a = all[i].WorkArea; if (r.X + 80 < a.X + a.Width && r.X + r.Width > a.X + 80 && r.Y >= a.Y - 8 && r.Y < a.Y + a.Height - 80) { AppWindow.MoveAndResize(r); break; } }
@@ -162,21 +163,30 @@ partial class MainWindow : Window {
     try { if (await o.PickSaveFileAsync() is { } f) model.Export(f.Path); } catch (Exception e) { Log.Write("SaveCopy", e); }
   }
 
+  /// Looked at before the text box sees them: it has uses of its own for Ctrl+1, Ctrl+L and others, which would change how the page is set.
+  /// None needs Ctrl and Alt together, because on many keyboards that is how one types @ or €.
   void Shortcuts() {
-    const VirtualKeyModifiers c = VirtualKeyModifiers.Control, cs = c | VirtualKeyModifiers.Shift, ca = c | VirtualKeyModifiers.Menu;
-    root.KeyboardAcceleratorPlacementMode = KeyboardAcceleratorPlacementMode.Hidden;
-    void On(VirtualKey k, VirtualKeyModifiers m, Action f, bool anywhere = false) => root.Accelerator(k, m, () => { if (!anywhere && (settings || model.Screen != Screen.Writing)) return false; f(); return true; });
+    const VirtualKeyModifiers c = VirtualKeyModifiers.Control, cs = c | VirtualKeyModifiers.Shift;
+    var all = new Dictionary<(VirtualKey, VirtualKeyModifiers), Func<bool>>();
+    root.PreviewKeyDown += (_, e) => {
+      static bool Down(VirtualKey k) => InputKeyboardSource.GetKeyStateForCurrentThread(k).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
+      var m = (Down(VirtualKey.Control) ? c : 0) | (Down(VirtualKey.Shift) ? VirtualKeyModifiers.Shift : 0) | (Down(VirtualKey.Menu) ? VirtualKeyModifiers.Menu : 0);
+      if (all.TryGetValue((e.Key, m), out var f) && f()) e.Handled = true;
+    };
+    void On(VirtualKey k, VirtualKeyModifiers m, Action f, bool anywhere = false) => all[(k, m)] = () => { if (!anywhere && (settings || model.Screen != Screen.Writing)) return false; f(); return true; };
     for (var i = 0; i < 5; i++) { var l = Lens.All[i]; On(VirtualKey.Number1 + i, c, () => Look(l)); }
     On(VirtualKey.K, c, () => Look(Lens.All[5])); On(VirtualKey.Number0, c, model.RecallCard); On(VirtualKey.D, c, () => model.LookUp());
     On(VirtualKey.F, c, () => model.OpenFind(false)); On(VirtualKey.H, cs, () => model.OpenFind(true)); On(VirtualKey.H, c, ShowHistory); On(VirtualKey.G, c, () => model.Next(1)); On(VirtualKey.G, cs, () => model.Next(-1)); On(VirtualKey.F3, 0, () => model.Next(1)); On(VirtualKey.F3, VirtualKeyModifiers.Shift, () => model.Next(-1));
     On(VirtualKey.M, cs, () => model.StartAsking("note")); On(VirtualKey.F, cs, () => model.SetFocus(!model.FocusMode)); On(VirtualKey.L, c, model.GoBack); On(VirtualKey.Left, VirtualKeyModifiers.Menu, Back, true); On((VirtualKey)220, c, model.ToggleSide); On(VirtualKey.D, cs, () => model.DrawBeat(model.CaretBeat));
-    On(VirtualKey.Number1, ca, () => model.Show("strip")); On(VirtualKey.Number2, ca, () => model.Show("story")); On(VirtualKey.S, cs, SaveCopy);
+    On(VirtualKey.Number1, cs, () => model.Show("strip")); On(VirtualKey.Number2, cs, () => model.Show("story")); On(VirtualKey.S, cs, SaveCopy);
     On((VirtualKey)187, c, () => model.Bigger(0.1)); On(VirtualKey.Add, c, () => model.Bigger(0.1)); On((VirtualKey)189, c, () => model.Bigger(-0.1)); On(VirtualKey.Subtract, c, () => model.Bigger(-0.1));
     On(VirtualKey.S, c, () => model.Sync(true), true); On((VirtualKey)188, c, OpenSettings, true); On(VirtualKey.O, c, () => { if (model.Screen != Screen.FirstRun) OpenFiles(); }, true);
     On(VirtualKey.N, c, () => { settings = false; if (model.Screen == Screen.FirstRun) model.SkipBeginning(); model.Begin("story"); }, true);
     On(VirtualKey.F2, 0, () => { title.Focus(FocusState.Keyboard); title.SelectAll(); });
     On(VirtualKey.F11, 0, () => AppWindow.SetPresenter(AppWindow.Presenter.Kind == AppWindowPresenterKind.FullScreen ? AppWindowPresenterKind.Overlapped : AppWindowPresenterKind.FullScreen), true);
-    root.Accelerator(VirtualKey.Escape, 0, () => { if (AppWindow.Presenter.Kind == AppWindowPresenterKind.FullScreen && !model.FocusMode && model.Card == null && model.Asking == null) { AppWindow.SetPresenter(AppWindowPresenterKind.Overlapped); return true; } if (settings) { Back(); return true; } return model.Screen == Screen.Writing && model.Escape(); });
+    all[(VirtualKey.Escape, 0)] = () => { if (AppWindow.Presenter.Kind == AppWindowPresenterKind.FullScreen && !model.FocusMode && model.Card == null && model.Asking == null) { AppWindow.SetPresenter(AppWindowPresenterKind.Overlapped); return true; } if (settings) { Back(); return true; } return model.Screen == Screen.Writing && model.Escape(); };
+    foreach (var k in new[] { VirtualKey.E, VirtualKey.R, VirtualKey.J, VirtualKey.T, VirtualKey.B, VirtualKey.I, VirtualKey.U }) { On(k, c, () => { }); }      // plain text has no alignment, bold or underline to set
+    On(VirtualKey.L, cs, () => { }); On((VirtualKey)187, cs, () => model.Bigger(0.1));
   }
   void Dropping() {
     root.AllowDrop = true;

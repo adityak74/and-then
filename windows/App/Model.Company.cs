@@ -229,7 +229,7 @@ partial class Model {
         var x = Here(); await Fresh(); var b = TheBeat(); var text = TextOf(b); var alt = Need("alt"); var mood = (string?)p["mood"] ?? (Matches.TryGetValue(b.Id, out var old) ? old.Mood : "#8A94A0"); if (!Regex.IsMatch(mood, "^#[0-9A-Fa-f]{6}$")) throw new CoreError("mood must look like #E8A33D.");
         var quote = (string?)p["quote"] ?? (string)Core.Now("caption", new { text })!; if (!text.Contains(quote)) throw new CoreError("The quote is not in this beat. Captions are the writer's own words: copy up to about 14 of them exactly.");
         if (quote.Length > 160 || quote.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length > 20) throw new CoreError("That caption is too long. Copy at most about 14 words.");
-        var panel = new Panel { Id = Guid.NewGuid().ToString().ToUpperInvariant(), BeatText = text, Style = x.Style, Quote = quote, Alt = alt, Mood = mood, Artist = who, Created = Say.Now };
+        var panel = new Panel { Id = Guid.NewGuid().ToString(), BeatText = text, Style = x.Style, Quote = quote, Alt = alt, Mood = mood, Artist = who, Created = Say.Now };
         if (p["svg"] is JsonObject svg) {
           if (p["image_path"] != null) throw new CoreError("Send either image_path or svg, not both."); panel.Back = svg.Text("back"); panel.Mid = svg.Text("mid"); panel.Front = svg.Text("front"); if (panel.Back == "") throw new CoreError("svg needs \"back\", a setting that covers the whole panel.");
           foreach (var f in new[] { panel.Back, panel.Mid, panel.Front }) if (f != "") Core.Now("checkSvg", new { svg = f });
