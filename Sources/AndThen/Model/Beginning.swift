@@ -7,12 +7,6 @@ enum Beginning: Int { case page, question, going, drawing, eyes, done }
 /// One quiet line at the foot of the page. It never covers text, never makes a sound and never takes focus.
 struct Whisper: Equatable { var id = UUID(); var text: String }
 
-enum NextLine {
-  /// Notes that begin like this are a line the writer left for next time.
-  static let mark = "And then: "
-  static func of(_ notes: [Note]) -> String? { notes.last { $0.author == "you" && $0.status == .open && $0.text.hasPrefix(mark) }.map { String($0.text.dropFirst(mark.count)) } }
-}
-
 extension AppModel {
   func whisper(_ text: String, for seconds: Double?) {
     let w = Whisper(text: text)

@@ -6,3 +6,4 @@ windows/App/bin/
 windows/App/obj/
 .DS_Store
 .claude/worktrees/
+.build-win/

@@ -140,12 +140,7 @@ extension AppModel {
     editor.apply(atBreak ? gap + words + "\n" : "\n" + gap + words, over: NSRange(location: end, length: 0), name: "Insert")
   }
   /// A passage short enough to underline: the last sentence of a long one.
-  static func anchor(_ t: String) -> String {
-    guard t.count > 220 else { return t }
-    var last = t
-    t.enumerateSubstrings(in: t.startIndex..., options: .bySentences) { s, _, _, _ in if let s, s.count > 12 { last = s.trimmingCharacters(in: .whitespacesAndNewlines) } }
-    return last.count > 260 ? String(last.prefix(200)) : last
-  }
+  static func anchor(_ t: String) -> String { Excerpt.anchor(t) }
 
   // MARK: The question field
 

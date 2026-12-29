@@ -1,12 +1,11 @@
-import ATCore
 import Foundation
 
 /// Words out of a file somebody else's program wrote, whatever its age. The file itself is only ever read.
-enum Import {
+public enum Import {
   static let largest = 20_000_000
-  static let kinds: Set<String> = ["md", "markdown", "txt", "text", "fountain"]
+  public static let kinds: Set<String> = ["md", "markdown", "txt", "text", "fountain"]
 
-  static func read(_ u: URL) throws -> String {
+  public static func read(_ u: URL) throws -> String {
     let name = u.lastPathComponent, info = try u.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey])
     guard info.isRegularFile == true else { throw ATError("\(name) is not a text file.") }
     guard (info.fileSize ?? 0) <= largest else { throw ATError("\(name) is too large to open as one piece. Split it into parts and bring them in one at a time.") }
@@ -34,8 +33,12 @@ enum Import {
     let western = String(data: d, encoding: .windowsCP1252) ?? String(data: d, encoding: .isoLatin1)
     let high = d.reduce(0) { $0 + ($1 >= 0x80 ? 1 : 0) }
     if let western, high * 4 < d.count, western.range(of: #"\p{L}[\p{So}\p{No}\p{Sc}\p{Sm}\p{Sk}¿¡]\p{L}"#, options: .regularExpression) == nil { return western }
+    #if os(Windows)
+    return Win.guess(d) ?? western
+    #else
     var s: NSString?, lossy: ObjCBool = false
     let guess = NSString.stringEncoding(for: d, encodingOptions: [.allowLossyKey: false], convertedString: &s, usedLossyConversion: &lossy)
     return guess != 0 && !lossy.boolValue ? s as String? ?? western : western
+    #endif
   }
 }

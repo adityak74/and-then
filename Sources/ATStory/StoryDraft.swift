@@ -1,6 +1,18 @@
 import ATCore
 import Foundation
 
+#if os(Windows)
+private func memmem(_ hay: UnsafeRawPointer, _ n: Int, _ pin: UnsafeRawPointer, _ m: Int) -> UnsafeRawPointer? {
+  let first = Int32(pin.load(as: UInt8.self))
+  var at = hay, left = n
+  while left >= m, let p = memchr(at, first, left - m + 1) {
+    if memcmp(p, pin, m) == 0 { return UnsafeRawPointer(p) }
+    left -= at.distance(to: UnsafeRawPointer(p)) + 1; at = UnsafeRawPointer(p) + 1
+  }
+  return nil
+}
+#endif
+
 /// The draft as it stands, with an index that finds quotes fast even in a whole novel.
 /// A quote matches only word for word; just the style of quote marks and the amount of white space may differ.
 final class StoryDraft: Sendable {
@@ -14,17 +26,6 @@ final class StoryDraft: Sendable {
   }
   convenience init(_ text: String, kind: WorkKind) { let s = Beats.split(text, kind: kind); self.init(text, chapters: s.chapters, beats: s.beats) }
 
-  #if os(Windows)
-  private static func memmem(_ hay: UnsafeRawPointer, _ n: Int, _ pin: UnsafeRawPointer, _ m: Int) -> UnsafeRawPointer? {
-    let first = Int32(pin.load(as: UInt8.self))
-    var at = hay, left = n
-    while left >= m, let p = memchr(at, first, left - m + 1) {
-      if memcmp(p, pin, m) == 0 { return UnsafeRawPointer(p) }
-      left -= at.distance(to: UnsafeRawPointer(p)) + 1; at = UnsafeRawPointer(p) + 1
-    }
-    return nil
-  }
-  #endif
   private static let marks: Set<UInt32> = [0x22, 0x27, 0xAB, 0xBB, 0x2018, 0x2019, 0x201A, 0x201B, 0x201C, 0x201D, 0x201E, 0x201F, 0x2039, 0x203A,
                                            0x300C, 0x300D, 0x300E, 0x300F, 0x301D, 0x301E, 0x301F, 0xFF02, 0xFF07]
   private static func flatten(_ s: String) -> ([UInt8], [Int32]) {

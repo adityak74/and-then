@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import AndThen
+@testable import ATCore
 
 @Suite struct ImportTests {
   static let words = "“Café” — naïve, she said.\n\nIt cost £5.\n"

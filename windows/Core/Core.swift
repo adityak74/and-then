@@ -1,7 +1,15 @@
 import ATCore
 import ATStore
+import ATBridge
+import ATStudio
 import CWin
 import Foundation
+#if os(Windows)
+private func copy(_ s: String) -> UnsafeMutablePointer<CChar>? { _strdup(s) }
+#else
+private func copy(_ s: String) -> UnsafeMutablePointer<CChar>? { strdup(s) }
+private func cw_run_main_queue() {}
+#endif
 
 // The door between the Windows app and the shared core. Everything that passes is UTF-8 JSON.
 // A call is a method name and an object. The answer is {"ok": value} or {"error": "a plain sentence"}.
@@ -16,7 +24,7 @@ typealias Listener = @convention(c) (Int64, UnsafePointer<CChar>) -> Void
 /// Answers at once. The answer must be given back to `at_free`.
 @_cdecl("at_now") public func at_now(_ method: UnsafePointer<CChar>, _ json: UnsafePointer<CChar>) -> UnsafeMutablePointer<CChar>? {
   let reply = Core.shared.now(String(cString: method), Core.object(json))
-  return _strdup(reply)
+  return copy(reply)
 }
 /// Answers through the listener, on some other thread. `at_stop` with the same number gives it up.
 @_cdecl("at_later") public func at_later(_ id: Int64, _ method: UnsafePointer<CChar>, _ json: UnsafePointer<CChar>) { Core.shared.later(id, String(cString: method), Core.object(json)) }
@@ -28,7 +36,11 @@ final class Core: @unchecked Sendable {
   var listener: Listener?
   private let lock = NSLock()
   private var running: [Int64: Task<Void, Never>] = [:]
-  let store = DiskStore()
+  let store = DiskStore(), crash = CrashGuard(), hooks = HookRunner()
+  let settings = Box(ModelSettings()), auths = Guarded<[String: DriveAuth]>([:])
+  private(set) lazy var studio: Studio = { let s = settings; return Studio(settings: { s.get() }) }()
+  private(set) lazy var host = Host(self)
+  private(set) lazy var server = BridgeServer(host: host)
 
   static func object(_ p: UnsafePointer<CChar>) -> Object { ((try? JSONSerialization.jsonObject(with: Data(bytes: p, count: strlen(p)))) as? Object) ?? [:] }
   static func text(_ o: Object) -> String {
@@ -58,8 +70,8 @@ final class Core: @unchecked Sendable {
 
   typealias Quick = (Core, Params) throws -> Any
   typealias Slow = (Core, Params) async throws -> Any
-  static let quick: [String: Quick] = library
-  static let slow: [String: Slow] = [:]
+  static let quick: [String: Quick] = [library, studioQuick, syncQuick, agents].reduce(into: [:]) { $0.merge($1) { a, _ in a } }
+  static let slow: [String: Slow] = [librarySlow, studioSlow, syncSlow, storySlow].reduce(into: [:]) { $0.merge($1) { a, _ in a } }
 }
 
 /// What a call was given. Asking for something that is missing is an error, not a crash.

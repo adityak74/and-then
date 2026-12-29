@@ -192,16 +192,7 @@ extension AppModel: AgentHost {
   private func json<T: Encodable>(_ v: T) -> Any { (try? JSONSerialization.jsonObject(with: JSONEncoder().encode(v))) ?? [:] }
 
   /// The first few words of a beat, cut where a thought ends if one ends soon enough.
-  static func caption(_ t: String) -> String {
-    let s = t.trimmingCharacters(in: .whitespacesAndNewlines)
-    var first = s
-    s.enumerateSubstrings(in: s.startIndex..., options: .bySentences) { x, _, _, stop in if let x { first = x.trimmingCharacters(in: .whitespacesAndNewlines); stop = true } }
-    first = first.split(separator: "\n").first.map(String.init) ?? first
-    if first.count <= 90, first.split(separator: " ").count <= 14 { return first }
-    var n = 0, end = first.startIndex
-    first.enumerateSubstrings(in: first.startIndex..., options: .byWords) { _, r, _, stop in n += 1; if n > 12 { stop = true } else { end = r.upperBound } }
-    return String(first[..<end])
-  }
+  static func caption(_ t: String) -> String { Excerpt.caption(t) }
 
   /// Copies an agent's picture into the piece as a PNG, after making sure it really is a picture of a sensible size.
   nonisolated static func bringIn(_ path: String, to out: URL) throws {

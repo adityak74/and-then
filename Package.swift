@@ -13,7 +13,13 @@ let platform: [Target] = [
 #else
 let system: [Target.Dependency] = []
 let products: [Product] = [.executable(name: "AndThen", targets: ["AndThen"]), .executable(name: "andthen-mcp", targets: ["andthen-mcp"])]
-let platform: [Target] = [
+/// The Windows app's side of the core has little in it that needs Windows, so with this set it can be worked on from a Mac.
+let windowsCore: [Target] = Context.environment["ANDTHEN_WINDOWS_CORE"] == nil ? [] : [
+  .target(name: "CWin", path: "windows/CWin"),
+  .target(name: "ATWindows", dependencies: ["ATCore", "ATStore", "ATStudio", "ATBridge", "ATStory", "CWin"], path: "windows/Core"),
+  .testTarget(name: "ATWindowsTests", dependencies: ["ATWindows"], path: "windows/CoreTests"),
+]
+let platform: [Target] = windowsCore + [
   .executableTarget(name: "AndThen", dependencies: ["ATCore", "ATStore", "ATStudio", "ATBridge", "ATStory"]),
   .testTarget(name: "AndThenTests", dependencies: ["AndThen"]),
 ]
