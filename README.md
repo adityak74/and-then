@@ -70,7 +70,7 @@ In Terminal:
 curl -fsSL https://adityakarnam.com/and-then/install.sh | sh
 ```
 
-This downloads the latest release, checks it against its checksum, puts the app in Applications and opens it. The app is not notarized by Apple yet, and installed this way macOS does not stop to ask about that. You can [read the script](https://adityakarnam.com/and-then/install.sh) first, and run the same line again to update.
+This downloads the latest release, checks it against its checksum, puts the app in Applications and opens it. The app is not notarized by Apple yet, and installed this way macOS does not stop to ask about that. You can [read the script](https://adityakarnam.com/and-then/install.sh) first. From 0.1.2 on, the app tells you when there is a new version and updates itself with one click; to update an older copy, quit it and run the same line again.
 
 Or by hand:
 
@@ -82,7 +82,7 @@ Or by hand:
 
 The first run is one question, "Where did you first write?", and then a blank page. Write about something that happened today, and stop when you like. At around forty words your first panel appears; it takes about a minute.
 
-**What leaves your Mac.** Your drafts stay on your Mac unless you turn on sync. When you use a lens, or a panel is drawn, the passage and some of the text around it go to the model you chose, under your own account. With a model on this Mac they go nowhere, unless you let Claude or Codex draw. Panels are drawn as you write while the strip is showing, and the story is read as you write; you can turn off either in Settings. The app runs your own signed-in command line tool and never sees your password or tokens. It has no accounts and no analytics.
+**What leaves your Mac.** Your drafts stay on your Mac unless you turn on sync. When you use a lens, or a panel is drawn, the passage and some of the text around it go to the model you chose, under your own account. With a model on this Mac they go nowhere, unless you let Claude or Codex draw. Panels are drawn as you write while the strip is showing, and the story is read as you write; you can turn off either in Settings. The app runs your own signed-in command line tool and never sees your password or tokens. It has no accounts and no analytics. Once a day it asks GitHub whether there is a newer version, which you can turn off in **Settings › Writing**.
 
 ## Using a model on your Mac (experimental)
 

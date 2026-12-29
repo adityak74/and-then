@@ -16,7 +16,9 @@ struct WritingSettings: View {
       Toggle("Keep Track of the Story", isOn: $p.readAlong).onChange(of: p.readAlong) { _, v in model.story?.readsAlong = v }
       Text("After a pause, your assistant reads what is new. People, places and open questions gather in Story.").font(.callout).foregroundStyle(.secondary)
       if p.paper == .typewriter { Toggle("Key and Bell Sounds", isOn: $p.sounds) }
-    }.formStyle(.grouped).onChange(of: p.face) { model.redress() }.onChange(of: p.textScale) { model.redress() }.frame(width: 520, height: 420)
+      Toggle("Look for New Versions", isOn: $p.updates)
+      Text("Once a day, asks GitHub whether there is a newer And Then. You have \(AppModel.version). Nothing is installed until you say so.").font(.callout).foregroundStyle(.secondary)
+    }.formStyle(.grouped).onChange(of: p.face) { model.redress() }.onChange(of: p.textScale) { model.redress() }.frame(width: 520, height: 510)
   }
 }
 struct ModelSettingsView: View {

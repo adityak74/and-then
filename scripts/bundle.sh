@@ -7,7 +7,9 @@ cd "${0:A:h}/.."
 scratch=.build
 if (( $# )) && [[ $1 != -* ]]; then scratch=$1; shift; fi
 app="dist/And Then.app"
-version=${ANDTHEN_VERSION:-0.1.1}
+version=${ANDTHEN_VERSION:-0.1.2}
+# A release is built with ANDTHEN_VERSION set. Only that copy looks for new versions by itself.
+released=${ANDTHEN_VERSION:+true}
 # The app's own Google key, for "Connect Google Drive". Without one, Settings asks each person for theirs. Never commit it.
 google_client=${ANDTHEN_GOOGLE_CLIENT:-} google_secret=${ANDTHEN_GOOGLE_SECRET:-}
 [[ $google_client$google_secret == [A-Za-z0-9._-]# ]] || { print -u2 "The Google key has characters it should not have."; exit 1; }
@@ -43,6 +45,7 @@ cat > "$new/Contents/Info.plist" <<PLIST
   <key>CFBundleDevelopmentRegion</key><string>en</string>
   <key>CFBundleShortVersionString</key><string>$version</string>
   <key>CFBundleVersion</key><string>$version</string>
+  <key>ATReleased</key><${released:-false}/>
   <key>ATGoogleClient</key><string>$google_client</string>
   <key>ATGoogleSecret</key><string>$google_secret</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>

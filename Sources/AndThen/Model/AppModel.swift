@@ -100,6 +100,10 @@ struct Presence: Equatable { var name: String; var doing: String; var at = Date(
   var saved: Date?
   var syncing = false
   var syncError: String?
+  /// A new version being downloaded; one that is ready to take over; whether to open it after quitting.
+  @ObservationIgnored var updating = false
+  @ObservationIgnored var update: Updater.Ready?
+  @ObservationIgnored var reopening = false
   var turning: PageTurn?
   var growFrom: UnitPoint = .center
 
@@ -165,6 +169,7 @@ struct Presence: Equatable { var name: String; var doing: String; var at = Date(
   // MARK: Opening and closing
 
   func start() {
+    takeOver()
     let crashed = guardian.begin()
     let server = BridgeServer(host: self)
     do { try server.start(); self.server = server } catch { say(error.localizedDescription) }
@@ -175,6 +180,7 @@ struct Presence: Equatable { var name: String; var doing: String; var at = Date(
       if let p { say("And Then closed unexpectedly. Your draft is safe.", action: "Show History", lasting: true) { [weak self] in self?.showing = .history(p) } }
     }
     after("sync", 4) { [weak self] in self?.sync(asked: false) }
+    watchForUpdates()
   }
   func stop() {
     flush(); rememberPlace(); endStory()

@@ -12,7 +12,7 @@ A native macOS writing app (SwiftPM, SwiftUI + AppKit, macOS 14+, Command Line T
   - `enum Beats { static func split(_ text: String, kind: WorkKind) -> (chapters: [Chapter], beats: [Beat]); static func match(beats: [Beat], panels: [Panel]) -> [Int: Panel]; static func isStale(_ panel: Panel, for beat: Beat) -> Bool }`
   - Chapters: markdown `#`/`##` headings; screenplay: `#` sections if present, else whole text. Beats: break at headings, scene breaks (`***`, `---`, `* * *`), Fountain scene headings; otherwise group paragraphs until about 120 words. Headings alone are not beats. Ranges are UTF-16. Matching: identical text first, then greedy best word-overlap above 0.35, each panel used once. Stale when overlap < 0.6. If several panels match a beat equally prefer the newest.
   - `struct MoodColors { init(mood: String?, dark: Bool); ground, ink, faint, accent: (r,g,b) Doubles 0...1 }`: the window takes its light from the latest panel. nil mood = neutral cool white / near-black. Fixed lightness per role so ink on ground is always >= 7:1, faint >= 4.5:1, accent >= 4.5:1.
-- **ATStore**: `DiskStore`, `CrashGuard`, `SyncEngine`, `FolderRemote`, `DriveRemote`, `Keychain`.
+- **ATStore**: `DiskStore`, `CrashGuard`, `SyncEngine`, `FolderRemote`, `DriveRemote`, `Keychain`, `Updater` (checks GitHub, swaps the app after it quits), `Handover` (carries the sign-in across an update).
 - **ATStudio**: `Studio` (lenses, drawing), `CommandRunner` (claude/codex/custom), `LocalModels` (Ollama on this Mac), `PanelArt` (SVG -> CGImage layers, style finish), `ReelRenderer` (MP4).
 - **ATBridge**: `BridgeServer`, `BridgeClient`, `MCPServer`, `HookRunner`. `andthen-mcp` is the stdio MCP server and also a small CLI.
 - **AndThen**: the app.
