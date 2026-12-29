@@ -80,18 +80,18 @@ partial class Model {
 
   public void Open(string id, int? caret = null) {
     if (Project?.Id == id && Screen == Screen.Writing) { FocusText(); return; }
-    if (!Leave()) return;
+    if (!Leave()) return; var t0 = DateTime.UtcNow;
     try {
       var p = All().FirstOrDefault(x => x.Id == id) ?? throw new CoreError("That piece is not in the library any more.");
       var t = (string)Core.Now("text", new { id })!;
       Panels = Core.Now("panels", new { id }).To<List<Panel>>(); Notes = Core.Now("notes", new { id }).To<List<Note>>();
       Project = p; lastDisk = t; Greeting = p.Finished ? null : NextLine(Notes); Beats = []; Chapters = []; Matches = []; Stale = []; Words = 0;
       Screen = Screen.Writing; Tell(Part.Screen);
-      Dress(); Draft.Load(t, p.IsScreenplay, caret);
-      BeginStory(p); Study(); Marks();
+      Log.Took("Read", t0); Dress(); Draft.Load(t, p.IsScreenplay, caret); Log.Took("Page", t0);
+      BeginStory(p); Log.Took("Story", t0); Study(); Marks(); Log.Took("Study", t0);
       Emit("project.opened", new() { ["id"] = id, ["title"] = p.Title });
       RememberPlace(); FocusText();
-      Tell(Part.Title, Part.Bar, Part.Foot, Part.Side, Part.Notes, Part.Card, Part.Word);
+      Tell(Part.Title, Part.Bar, Part.Foot, Part.Side, Part.Notes, Part.Card, Part.Word); Log.Took("Open", t0);
     } catch (Exception e) { Tell(e); }
   }
   public void FocusText() { if (Screen == Screen.Writing && Asking == null) Draft.Box.Focus(Microsoft.UI.Xaml.FocusState.Programmatic); }

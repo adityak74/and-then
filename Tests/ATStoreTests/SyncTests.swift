@@ -261,9 +261,16 @@ final class FakeRemote: RemoteStore, @unchecked Sendable {
 
   @Test func folders() async throws {
     await #expect(throws: ATError.self) { try await FolderRemote(folder: temp["Unplugged/And Then"]).list() }
+    #if os(Windows)      // each system keeps its cloud folders in places of its own
+    for f in ["My Drive", "Dropbox", "OneDrive"] { try FileManager.default.createDirectory(at: temp[f], withIntermediateDirectories: true) }
+    let s = FolderRemote.suggestions(home: temp.url)
+    try #require(s.map(\.label) == ["Google Drive", "OneDrive", "Dropbox"])
+    #expect(s[0].url.path.hasSuffix("My Drive/And Then"))
+    #else
     for f in ["Library/CloudStorage/GoogleDrive-me@example.com/My Drive", "Library/CloudStorage/Dropbox", "Dropbox"] { try FileManager.default.createDirectory(at: temp[f], withIntermediateDirectories: true) }
     let s = FolderRemote.suggestions(home: temp.url)
     #expect(s.map(\.label) == ["Dropbox", "Google Drive (me@example.com)"])
     #expect(s[1].url.path.hasSuffix("My Drive/And Then"))
+    #endif
   }
 }

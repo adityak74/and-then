@@ -173,7 +173,11 @@ import ATCore
       #expect(throws: ATError.self, "\(tool) \(a)") { try check(tool, a) }
     }
     let relative = try check("set_panel_art", ["beat": 0, "alt": "x", "mood": "#aabbcc", "image_path": "./"])["image_path"] as? String
+    #if os(Windows)
+    #expect(relative?.dropFirst().hasPrefix(":") == true)      // C:/…
+    #else
     #expect(relative?.hasPrefix("/") == true)
+    #endif
     #expect(try check("suggest_for_story", ["text": "She may be lying.", "standing": "inferred"]).count == 2)
     for bad: [String: Any] in [["text": "x", "standing": "established"], ["text": "x"], ["standing": "open"], ["text": "x", "standing": "open", "confirm": true]] {
       #expect(throws: ATError.self) { try check("suggest_for_story", bad) }

@@ -10,10 +10,15 @@ public struct LocalModels: Sendable {
   var server = URL(string: "http://127.0.0.1:11434")!
   public init() {}
   init(server: URL) { self.server = server }
+  #if os(Windows)
+  private static let short = 5.0
+  #else
+  private static let short = 10.0
+  #endif
 
   /// What is installed, by name. Leaves out Ollama's cloud models, which would send the draft away, and models that cannot chat.
   public func list() async throws -> [Model] {
-    let all = try await call("api/tags", nil, 10)["models"] as? [[String: Any]] ?? []
+    let all = try await call("api/tags", nil, Self.short)["models"] as? [[String: Any]] ?? []
     return all.compactMap { m in
       guard let name = m["name"] as? String, !Self.elsewhere(m) else { return nil }
       let can = m["capabilities"] as? [String]
@@ -21,6 +26,7 @@ public struct LocalModels: Sendable {
       return Model(name: name, size: (m["size"] as? NSNumber)?.int64Value ?? 0, thinks: can?.contains("thinking") ?? false)
     }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
   }
+  private static let away = ATError("Ollama is not running. Open the Ollama app, then try again. You can get it from ollama.com.")
   private static func elsewhere(_ m: [String: Any]) -> Bool { ["remote_host", "remote_model"].contains { !((m[$0] as? String) ?? "").isEmpty } }
 
   func ask(model: String, think: Bool, system: String, prompt: String, schema: String, timeout: TimeInterval) async throws -> Data {
@@ -55,8 +61,11 @@ public struct LocalModels: Sendable {
     do { (data, reply) = try await session.data(for: q) } catch let e as URLError {
       switch e.code {
       case .cancelled: throw CancellationError()
+      #if os(Windows)
+      case .timedOut where timeout <= 15: throw Self.away      // Windows keeps knocking at a closed door until the time is up
+      #endif
       case .timedOut: throw CommandFailure.timedOut
-      default: throw ATError("Ollama is not running. Open the Ollama app, then try again. You can get it from ollama.com.")
+      default: throw Self.away
       }
     }
     let o = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]

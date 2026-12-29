@@ -25,6 +25,11 @@ enum SVGCheck {
     parser.delegate = reader
     let ok = parser.parse()
     if let p = reader.problem { throw ATError(p) }
+    #if canImport(FoundationXML)
+    // Outside macOS the parser says all is well when it gave up half way. Then something is still open, or the fragment closed the drawing around it.
+    let said = fragment.replacingOccurrences(of: "<!--[\\s\\S]*?-->", with: "", options: .regularExpression)
+    if reader.open || parser.parserError != nil || said.contains("</svg") { throw ATError("The drawing is not well-formed XML: a tag is not closed, or closed twice.") }
+    #endif
     if !ok || reader.roots != 1 { throw ATError("The drawing is not well-formed XML: \(parser.parserError?.localizedDescription ?? "a tag is not closed") near line \(parser.lineNumber).") }
     if let missing = reader.used.subtracting(reader.ids).sorted().first { throw ATError("The drawing refers to #\(missing), which is not defined in the same layer.") }
   }
@@ -32,6 +37,7 @@ enum SVGCheck {
   private final class Reader: NSObject, XMLParserDelegate {
     var problem: String?, ids = Set<String>(), used = Set<String>(), roots = 0
     private var stack: [String] = [], count = 0
+    var open: Bool { !stack.isEmpty }
     private static let local = try! NSRegularExpression(pattern: #"^url\(\s*['"]?#([A-Za-z_][\w.-]*)['"]?\s*\)$"#)
     private static let number = try! NSRegularExpression(pattern: #"[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?"#)
 

@@ -74,6 +74,9 @@ class CoreError(string message) : Exception(message);
 static class Log {
   static readonly Lock gate = new();
   static string? file;
+  static readonly string? times = Environment.GetEnvironmentVariable("ANDTHEN_TIMES");
+  /// How long something took, for whoever works on the app. Off unless ANDTHEN_TIMES names a file.
+  public static void Took(string what, DateTime since) { if (times != null) try { File.AppendAllText(times, $"{DateTime.UtcNow:HH:mm:ss.fff} {what}: {(DateTime.UtcNow - since).TotalMilliseconds:0} ms\n"); } catch { } }
   /// What went wrong, for a bug report. Never the writer's words.
   public static void Write(string where, Exception e, string? more = null) {
     try {

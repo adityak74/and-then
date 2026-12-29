@@ -14,7 +14,7 @@ public static string Wide() { var m = new Mode(); m.size = (short)Marshal.SizeOf
 "Screen: $([W.D]::Wide())"
 New-Item -ItemType Directory -Force $Out | Out-Null
 $library = Join-Path ([IO.Path]::GetTempPath()) "andthen-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
-$env:ANDTHEN_HOME = $library; $exe = Resolve-Path "$App/AndThen.exe"
+$env:ANDTHEN_TIMES = Join-Path ([IO.Path]::GetTempPath()) 'andthen-times.txt'; $env:ANDTHEN_HOME = $library; $exe = Resolve-Path "$App/AndThen.exe"
 $google = Start-Process python -ArgumentList "`"$PSScriptRoot\fake-google.py`"", 8765 -PassThru -WindowStyle Hidden; $env:ANDTHEN_FAKE_GOOGLE = 'http://127.0.0.1:8765'
 $A = [System.Windows.Automation.AutomationElement]; $script:p = $null; $failed = [Collections.Generic.List[string]]::new()
 
@@ -123,6 +123,10 @@ Step 'All writing' {
   Find 'new' | Out-Null; Start-Sleep 1; Keys '^n'; Find 'draft' | Out-Null; Keys 'A second piece, just begun.'; Start-Sleep 1; Keys '^l'; Find 'new' | Out-Null; Start-Sleep 2; Shot '26-drawer-dark'
   Set-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize' AppsUseLightTheme 1; Start-Sleep 2; Shot '27-drawer'
 }
+Step 'Light and dark, again and again' {
+  function Flip([int]$times) { for ($n = 0; $n -lt $times; $n++) { Set-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize' AppsUseLightTheme ($n % 2); Start-Sleep -Milliseconds 900; if ($script:p.HasExited) { throw "The app ended with $($script:p.ExitCode) at change $n." } } }
+  Flip 12; Keys '{ENTER}'; Find 'draft' | Out-Null; Flip 6; Keys '^,'; Find 'set.assistant' | Out-Null; Flip 6; Keys '{ESC}'; Find 'draft' | Out-Null; Keys '^l'; Start-Sleep 1; if (Try-Find 'next.field') { Keys '{ESC}' }; if (Try-Find 'draft') { Keys '^l' }; Find 'new' | Out-Null
+}
 Step 'Nothing is corrected behind the writer''s back' {
   if (-not (Try-Find 'draft')) { Keys '{ENTER}'; Find 'draft' | Out-Null }; Focus-Draft; Keys '^{END}{ENTER}{ENTER}'
   foreach ($w in 'The', 'neighbour', 'liked', 'the', 'colour', 'of', 'teh', 'harbour', 'recieved.') { Keys "$w " }
@@ -135,7 +139,7 @@ Step 'A long book' {
   $from = Get-ChildItem "$library/Library" -Directory | Where-Object { Test-Path "$($_.FullName)/draft.md" } | Select-Object -First 1; $id = [guid]::NewGuid().ToString(); $to = "$library/Library/$id"; New-Item -ItemType Directory $to | Out-Null
   $j = Get-Content -Raw "$($from.FullName)/project.json" | ConvertFrom-Json; $j.id = $id; $j.title = 'A long book'; $j | ConvertTo-Json -Depth 9 | Set-Content "$to/project.json"
   $b = [Text.StringBuilder]::new(); foreach ($c in 1..40) { [void]$b.Append("# Chapter $c`n`n"); foreach ($q in 1..40) { [void]$b.Append("$first It was *late*, and nobody in the house had thought to look at the clock since the rain began, or to ask who was still out.`n`n") } }; [IO.File]::WriteAllText("$to/draft.md", $b.ToString())
-  $env:ANDTHEN_AGENT = 'Scout'; Start-Sleep 6; $t = Get-Date; & "$App/andthen-mcp.exe" call open_project "{`"id`":`"$id`"}" | Out-Null; "    opened after $([int]((Get-Date) - $t).TotalMilliseconds) ms"
+  $env:ANDTHEN_AGENT = 'Scout'; Start-Sleep 6; $t = Get-Date; "    -- opening" | Add-Content $env:ANDTHEN_TIMES; & "$App/andthen-mcp.exe" call open_project "{`"id`":`"$id`"}" | Out-Null; "    opened after $([int]((Get-Date) - $t).TotalMilliseconds) ms"
   Start-Sleep 3; Focus-Draft; Keys '^{HOME}{DOWN}{DOWN}{END}'; $t = Get-Date; [System.Windows.Forms.SendKeys]::SendWait(' These words were added in the middle of a very long book, one after another.'); Focus-Draft
   for ($n = 0; $n -lt 100 -and -not [IO.File]::ReadAllText("$to/draft.md").Contains('one after another.'); $n++) { Start-Sleep -Milliseconds 100 }
   $ms = [int]((Get-Date) - $t).TotalMilliseconds; "    76 letters in $ms ms, in $((Find 'count').Current.Name)"; Shot '32-long-book'; Check ($ms -lt 8000) 'typing keeps up'
@@ -156,5 +160,6 @@ foreach ($d in Get-ChildItem $dumps -Filter *.dmp | Select-Object -First 1) {
   if (Test-Path $cdb) { & $cdb -z $d.FullName -y "srv*$dumps\symbols*https://msdl.microsoft.com/download/symbols" -c '!analyze -v; .ecxr; kc 60; q' 2>&1 | Select-Object -Last 260 }
   Get-WinEvent -FilterHashtable @{ LogName = 'Application'; Level = 2 } -MaxEvents 4 -ErrorAction SilentlyContinue | ForEach-Object Message
 }
+if (Test-Path $env:ANDTHEN_TIMES) { "--- times"; $w = Get-Content $env:ANDTHEN_TIMES; $o = [array]::IndexOf($w, "    -- opening"); if ($o -ge 0) { $w[$o..($w.Count - 1)] | Select-Object -First 40 } }
 "$($failed.Count) of the steps failed."; $failed | ForEach-Object { "  $_" }
 if ($failed.Count) { exit 1 }

@@ -80,13 +80,14 @@ partial class Draft : Grid {
   string Read() { Box.Document.GetText(TextGetOptions.None, out var t); return (t.EndsWith('\r') ? t[..^1] : t).Replace('\r', '\n').Replace('\v', '\n'); }
 
   public void Load(string text, bool screenplay, int? caret) {
+    var t0 = DateTime.UtcNow; rest = null;
     this.screenplay = screenplay; styler = new(Spec, screenplay);
     undo.Clear(); redo.Clear(); marks = [];
     Text = Clean(text); quiet = true;
     Box.Document.SetText(TextSetOptions.None, Text.Replace('\n', '\r'));
-    Text = Read();
-    Restyle(new(0, Text.Length)); quiet = false;
-    Select(new(Math.Clamp(caret ?? Text.Length, 0, Text.Length), 0));
+    Text = Read(); var at = Math.Clamp(caret ?? Text.Length, 0, Text.Length);
+    Whole(at); quiet = false;
+    Select(new(at, 0)); Log.Took("Load", t0);
     DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => { Hook(); Show(Selection.At); Paint(); });
   }
   /// Looks at what the box holds now and works out what changed.
@@ -121,9 +122,11 @@ partial class Draft : Grid {
   }
   DateTime struck = DateTime.MinValue;
   void After(int at, string gone, string come) {
+    if (rest is { } left) rest = Shift(left, at, gone.Length, come.Length);
     marks = [.. marks.Select(m => m with { Range = Shift(m.Range, at, gone.Length, come.Length) ?? new(at, 0) }).Where(m => m.Range.Length > 0)];
     var r = new Span(at, come.Length);
     if (composing) late = late is { } l ? new(Math.Min(l.At, at), Math.Max(l.End, r.End) - Math.Min(l.At, at)) : r;
+    else if (come.Length > Turn * 4) Whole(at);
     else if (!Simple(at, gone, come)) Restyle(styler.Reach(r, Text), true);
     Edited?.Invoke(r, come.Length - gone.Length);
     if (Focused || Spec.Paper == "typewriter") Center(Selection.At, true);
@@ -212,11 +215,36 @@ partial class Draft : Grid {
     quiet = true;
     var f = Box.Document.GetDefaultCharacterFormat(); f.Size = Points(spec.Size); f.ForegroundColor = colors.Ink.Color; f.Bold = FormatEffect.Off; f.Italic = FormatEffect.Off; Box.Document.SetDefaultCharacterFormat(f);
     var p = Box.Document.GetDefaultParagraphFormat(); p.SetLineSpacing(LineSpacingRule.Exactly, Points(spec.Line)); Box.Document.SetDefaultParagraphFormat(p);
-    Restyle(new(0, Text.Length)); quiet = false;
+    var t0 = DateTime.UtcNow; Whole(s.At); quiet = false; Log.Took("Dress", t0);
     Select(s); Arrange(); if (y is { } o) scroller!.ChangeView(null, o, null, true);
   }
   Color Paint(Role r) => (r switch { Role.Faint => Colors.Faint, Role.Accent => Colors.Accent, Role.Bright => Colors.Bright, Role.Mark => Colors.Faint, _ => Colors.Ink }).Color;
 
+  /// What of a long piece still has to be styled. A book would hold the window up for seconds, so the part around the caret comes first and the rest follows in turns.
+  Span? rest; bool going; const int Turn = 6000;
+  void Whole(int near) {
+    rest = null; var all = new Span(0, Text.Length);
+    if (all.Length <= Turn * 4) { Restyle(all); return; }
+    plainBefore.Clear(); quiet = true; Box.Document.BatchDisplayUpdates(); try { Plain(all); } finally { Box.Document.ApplyDisplayUpdates(); }
+    var a = Math.Max(0, near - Turn); Restyle(new(a, Math.Min(Text.Length - a, Turn * 2))); if (a > 0) Restyle(new(0, 1));
+    rest = all; if (!going) { going = true; Next(); }
+  }
+  void Next() => DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => {
+    if (rest is not { Length: > 0 } r || r.At >= Text.Length) { rest = null; going = false; Log.Took("Styled", DateTime.UtcNow); return; }
+    if (composing) { var t = DispatcherQueue.CreateTimer(); t.Interval = TimeSpan.FromMilliseconds(200); t.IsRepeating = false; t.Tick += (_, _) => Next(); t.Start(); return; }
+    var part = Styler.Paragraphs(Text, new(r.At, Math.Min(Turn, Math.Min(r.Length, Text.Length - r.At)))); var held = Where(new(Selection.At, 0))?.Y; var y = Scroll;
+    Restyle(part); rest = r.End > part.End ? new(part.End, r.End - part.End) : null;
+    // A chapter heading above takes more room once it is styled; the line one is looking at stays where it is.
+    if (held is { } h && h > 0 && h < ActualHeight && part.At < Selection.At && Where(new(Selection.At, 0))?.Y is { } now && Math.Abs(now - h) > 0.5 && y == Scroll) ScrollTo(y + now - h);
+    Next();
+  });
+  /// Ordinary writing, before anything of its own.
+  void Plain(Span r) {
+    var whole = Box.Document.GetRange(r.At, r.End + (r.End == Text.Length ? 1 : 0)); var c = whole.CharacterFormat;
+    c.Name = Family; c.Size = Points(Spec.Size); c.Bold = FormatEffect.Off; c.Italic = FormatEffect.Off; c.ForegroundColor = Paint(Role.Ink); c.Underline = UnderlineType.None; c.BackgroundColor = Microsoft.UI.Colors.Transparent;
+    var p = whole.ParagraphFormat;
+    p.SetLineSpacing(LineSpacingRule.Exactly, Points(Spec.Line)); p.SetIndents(0, 0, 0); p.Alignment = ParagraphAlignment.Left; p.RightToLeft = FormatEffect.Off; p.SpaceBefore = 0; p.SpaceAfter = 0;
+  }
   void Restyle(Span r, bool next = false) {
     if (r.At == 0) plainBefore.Clear(); else plainBefore.RemoveWhere(x => x >= r.At);
     var d = Box.Document; var was = quiet; quiet = true;
@@ -226,10 +254,7 @@ partial class Draft : Grid {
       // The page's own top is room before the first paragraph, which may just have become the second.
       if (next && r.At == 0 && r.End < Text.Length) r = new(0, Styler.Around(Text, r.End).End);
       var all = styler.Style(Text, r);
-      var whole = d.GetRange(r.At, r.End + (r.End == Text.Length ? 1 : 0)); var c = whole.CharacterFormat;
-      c.Name = Family; c.Size = Points(Spec.Size); c.Bold = FormatEffect.Off; c.Italic = FormatEffect.Off; c.ForegroundColor = Paint(Role.Ink); c.Underline = UnderlineType.None; c.BackgroundColor = Microsoft.UI.Colors.Transparent;
-      var p = whole.ParagraphFormat;
-      p.SetLineSpacing(LineSpacingRule.Exactly, Points(Spec.Line)); p.SetIndents(0, 0, 0); p.Alignment = ParagraphAlignment.Left; p.RightToLeft = FormatEffect.Off; p.SpaceBefore = 0; p.SpaceAfter = 0;
+      Plain(r);
       foreach (var q in all) {
         if (!q.Plain) {
           var f = d.GetRange(q.At, Math.Max(q.At + q.Length, q.At + 1)).ParagraphFormat;

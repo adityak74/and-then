@@ -234,7 +234,10 @@ int32_t cw_accept(int32_t s, int32_t ms) {
 }
 int cw_gone(int32_t s) {
   WSAPOLLFD p = {(SOCKET)s, POLLWRNORM, 0};
-  return WSAPoll(&p, 1, 0) > 0 && (p.revents & (POLLHUP | POLLERR | POLLNVAL));
+  if (WSAPoll(&p, 1, 0) <= 0 || !(p.revents & (POLLHUP | POLLERR | POLLNVAL))) return 0;
+  // Windows says "hung up" as soon as the other side has finished sending, though it may still be listening. Sending nothing tells the two apart.
+  char none = 0;
+  return send((SOCKET)s, &none, 0, 0) == SOCKET_ERROR;
 }
 int32_t cw_read(int32_t fd, void *out, int32_t room) {
   wsa();
