@@ -80,6 +80,34 @@ public final class DriveRemote: RemoteStore, @unchecked Sendable {
     return id
   }
 
+  // MARK: Where the library is. It is found by its mark, so other devices follow when it moves.
+
+  /// The library folder's page on drive.google.com, and the name of the folder it is in when And Then may know it.
+  public func place() async throws -> (page: URL, inside: String?) {
+    _ = try await list()
+    let root = try await folder(""), above = try await about(root).parents?.first
+    let inside: String?
+    if let above { inside = try? await about(above).name } else { inside = nil }
+    return (URL(string: "https://drive.google.com/drive/folders/\(root)")!, inside)
+  }
+  /// Lets the person choose a folder in the browser, and moves the library into it.
+  public func choosePlace(account: String) async throws {
+    let target = try await auth.chooseFolder(account: account)
+    _ = try await list()
+    let root = try await folder("")
+    if target == root { return }
+    guard !lock.withLock({ folders.values.contains(target) }) else { throw ATError("That folder is inside your And Then folder. Choose another one.") }
+    let old = try await about(root).parents ?? []
+    if old == [target] { return }
+    var query = ["addParents": target, "fields": "id,parents"]
+    if !old.isEmpty { query["removeParents"] = old.joined(separator: ",") }
+    do { _ = try await call("PATCH", auth.endpoints.drive.appendingPathComponent("files/\(root)"), query, Data("{}".utf8), "application/json; charset=UTF-8") }
+    catch let e as HTTPError where e.status == 403 || e.status == 404 { throw ATError("Google did not let And Then use that folder. Choose one you own.") }
+  }
+  private func about(_ id: String) async throws -> File {
+    try JSONDecoder().decode(File.self, from: await call("GET", auth.endpoints.drive.appendingPathComponent("files/\(id)"), ["fields": "id,name,parents"]))
+  }
+
   // MARK: Uploads. https://developers.google.com/workspace/drive/api/guides/manage-uploads
 
   private func upload(_ method: String, _ target: String, _ meta: [String: Any]?, _ path: String, _ data: Data) async throws {
@@ -115,7 +143,7 @@ public final class DriveRemote: RemoteStore, @unchecked Sendable {
     var errorDescription: String? {
       switch reason {
       case "storageQuotaExceeded": return "Your Google Drive is full. Free some space to keep syncing."
-      case "accessNotConfigured": return "The Google Drive API is not turned on for this client ID. Turn it on in the Google Cloud console."
+      case "accessNotConfigured": return "The Google Drive API is not turned on for And Then's key. If the key is your own, turn it on in the Google Cloud console."
       default: return status == 401 ? "Google Drive did not accept the sign-in. Sign in again." : "Google Drive answered with an error (\(status)\(reason.isEmpty ? "" : ", \(reason)")). Try again later."
       }
     }

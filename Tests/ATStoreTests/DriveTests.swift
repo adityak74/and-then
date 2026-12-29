@@ -9,7 +9,7 @@ final class FakeGoogle: @unchecked Sendable {
   struct File { var id: String, name: String, parents: [String], type: String, data: Data, created: String, props: [String: String] }
   let host = "fake-\(UUID().uuidString.lowercased()).test", lock = NSLock()
   var files: [File] = [], requests: [String] = [], challenge = "", redirect = "", tokens = 0, validToken = "", refresh = "refresh-1", grantedScope = DriveAuth.scope
-  var failures: [(status: Int, reason: String)] = [], refuseRefresh = false, revoked: [String] = [], pageSize = 1000, pending: (String, String, [String: Any])?, ids = 0
+  var failures: [(status: Int, reason: String)] = [], refuseRefresh = false, revoked: [String] = [], pageSize = 1000, pending: (String, String, [String: Any])?, ids = 0, email = "mara@example.com"
 
   static let registry = NSLock()
   static var all: [String: FakeGoogle] = [:]
@@ -91,6 +91,13 @@ final class FakeGoogle: @unchecked Sendable {
         return (200, Data(), ["Location": "https://\(host)/upload/drive/v3/files?upload_id=1"])
       }
     }
+    if last == "about" { return json(["user": ["emailAddress": email]]) }
+    if method == "PATCH", let i = files.firstIndex(where: { $0.id == last }) {
+      let gone = (q["removeParents"] ?? "").split(separator: ",").map(String.init)
+      files[i].parents = files[i].parents.filter { !gone.contains($0) } + [q["addParents"]!]
+      return json(show(files[i]))
+    }
+    if method == "GET", q["alt"] == nil, let f = files.first(where: { $0.id == last }) { return json(show(f)) }
     if method == "POST" {
       let m = try! JSONSerialization.jsonObject(with: body) as! [String: Any]
       return json(show(add(m["name"] as! String, m["parents"] as? [String] ?? [], m["mimeType"] as! String, Data(), m["appProperties"] as? [String: String] ?? [:])))
@@ -142,6 +149,42 @@ final class FakeGoogle: @unchecked Sendable {
     #expect(try keychain.get("client") == nil)
     for _ in 0..<100 where google.lock.withLock({ google.revoked.isEmpty }) { try await Task.sleep(nanoseconds: 20_000_000) }
     #expect(google.lock.withLock { google.revoked } == ["refresh-1"])
+  }
+
+  /// The browser of someone who picks `folder` in Google's chooser.
+  func picking(_ folder: String?) -> DriveAuth {
+    auth { r, s in _ = try? await URLSession.shared.data(from: URL(string: "\(r)/?state=\(s)&code=the%2Bcode%2F%3D\(folder.map { "&picked_file_ids=\($0)" } ?? "")")!) }
+  }
+  @Test func theLibraryMovesToAChosenFolder() async throws {
+    defer { try? keychain.delete("client") }
+    let folder = "application/vnd.google-apps.folder", novels = google.add("Novels", ["top"], folder)
+    let a = picking(novels.id), r = DriveRemote(auth: a, retryDelay: 0.001)
+    try await a.signIn()
+    #expect(try await a.account() == "mara@example.com")
+    try await r.write("p1/draft.md", Data("one".utf8))
+    #expect(try await r.place().inside == nil)
+    try await r.choosePlace(account: "Mara@example.com")
+    let q = FakeGoogle.query(URL(string: google.requests.last { $0.hasPrefix("https") }!)!.query(percentEncoded: true)!)
+    #expect(q["trigger_onepick"] == "true" && q["allow_folder_selection"] == "true" && q["prompt"] == "consent" && q["scope"] == DriveAuth.scope && q["login_hint"] == "Mara@example.com")
+    let root = try #require(google.files.first { $0.name == "And Then" })
+    #expect(root.parents == [novels.id] && google.files.filter { $0.name == "And Then" }.count == 1)
+    let place = try await r.place()
+    #expect(place.inside == "Novels" && place.page.lastPathComponent == root.id)
+    #expect(try await DriveRemote(auth: auth(), retryDelay: 0.001).list() == ["p1/draft.md": Files.hash(Data("one".utf8))])      // another device follows
+    try await r.choosePlace(account: "mara@example.com")                       // the same place again
+    #expect(google.requests.filter { $0.hasPrefix("PATCH /drive") }.count == 1)
+  }
+  @Test func foldersThatCannotBeChosen() async throws {
+    defer { try? keychain.delete("client") }
+    let a = picking(nil), r = DriveRemote(auth: a, retryDelay: 0.001)
+    try await a.signIn(); try await r.write("p1/draft.md", Data("one".utf8))
+    await #expect(throws: ATError("No folder was chosen.")) { try await r.choosePlace(account: "mara@example.com") }
+    let inside = google.files.first { $0.name == "p1" }!.id
+    await #expect { try await DriveRemote(auth: picking(inside), retryDelay: 0.001).choosePlace(account: "mara@example.com") } throws: { $0.localizedDescription.contains("inside your And Then folder") }
+    google.email = "other@example.com"; google.refresh = "refresh-other"
+    await #expect { try await DriveRemote(auth: picking("x"), retryDelay: 0.001).choosePlace(account: "mara@example.com") } throws: { $0.localizedDescription.contains("other@example.com") }
+    #expect(try keychain.get("client") == "refresh-1")                         // still the first account
+    #expect(google.files.first { $0.name == "And Then" }?.parents == [])
   }
 
   @Test func strangersCannotFinishTheSignIn() async throws {

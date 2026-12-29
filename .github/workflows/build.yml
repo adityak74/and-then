@@ -32,6 +32,9 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         run: echo "ANDTHEN_VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
       - name: Build for Apple silicon and Intel
+        env:
+          ANDTHEN_GOOGLE_CLIENT: ${{ secrets.ANDTHEN_GOOGLE_CLIENT }}
+          ANDTHEN_GOOGLE_SECRET: ${{ secrets.ANDTHEN_GOOGLE_SECRET }}
         run: scripts/bundle.sh .build --arch arm64 --arch x86_64
       - name: Check both architectures
         run: |

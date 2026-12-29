@@ -39,22 +39,51 @@ public final class DriveAuth: @unchecked Sendable {
   }
 
   public func signIn() async throws {
+    let (reply, _) = try await consent([:])
+    try keep(reply)
+  }
+
+  /// Opens Google's own folder chooser in the browser and returns the folder's id. `account` is the address already connected:
+  /// choosing with another one changes nothing here, so the library cannot end up in two accounts.
+  /// https://developers.google.com/workspace/drive/picker/guides/desktop-mobile-picker
+  func chooseFolder(account: String) async throws -> String {
+    let (reply, answer) = try await consent(["trigger_onepick": "true", "allow_folder_selection": "true", "mimetypes": "application/vnd.google-apps.folder", "login_hint": account])
+    guard let id = answer["picked_file_ids"]?.split(separator: ",").first.map(String.init), !id.isEmpty else { throw ATError("No folder was chosen.") }
+    let who = try await Self.account(reply.access_token, session, endpoints)
+    guard who.lowercased() == account.lowercased() else { throw ATError("That folder belongs to \(who), but And Then is connected to \(account). Choose a folder in that account.") }
+    try keep(reply)
+    return id
+  }
+  /// The address of the Google account a token belongs to.
+  private static func account(_ token: String, _ session: URLSession, _ endpoints: GoogleEndpoints) async throws -> String {
+    struct About: Decodable { struct User: Decodable { var emailAddress: String }; var user: User }
+    var r = URLRequest(url: endpoints.drive.appendingPathComponent("about").appending(queryItems: [URLQueryItem(name: "fields", value: "user(emailAddress)")]))
+    r.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+    guard let a = try? JSONDecoder().decode(About.self, from: try await session.data(for: r).0) else { throw ATError("Google did not say whose Drive this is. Try again.") }
+    return a.user.emailAddress
+  }
+  public func account() async throws -> String { try await Self.account(try await accessToken(), session, endpoints) }
+
+  private func keep(_ reply: Reply) throws {
+    guard let refresh = reply.refresh_token else { throw ATError("Google did not send a lasting sign-in. Remove And Then from your Google account's connections, then sign in again.") }
+    try keychain.set(refresh, for: clientID)
+    remember(reply, signedIn: true)
+  }
+  private func consent(_ extra: [String: String]) async throws -> (Reply, [String: String]) {
     guard !clientID.isEmpty else { throw ATError("Add your Google client ID in Settings first.") }
     let verifier = try Self.random(), state = try Self.random()
     let listener = try Loopback()
     var url = URLComponents(url: endpoints.authorize, resolvingAgainstBaseURL: false)!
-    url.queryItems = ["client_id": clientID, "redirect_uri": listener.address, "response_type": "code", "scope": Self.scope, "state": state,
-                      "code_challenge": Self.challenge(verifier), "code_challenge_method": "S256", "access_type": "offline", "prompt": "consent"]
+    url.queryItems = extra.merging(["client_id": clientID, "redirect_uri": listener.address, "response_type": "code", "scope": Self.scope, "state": state,
+                      "code_challenge": Self.challenge(verifier), "code_challenge_method": "S256", "access_type": "offline", "prompt": "consent"]) { _, b in b }
       .sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) }
     openURL(url.url!)
-    let code = try await listener.code(state: state, timeout: timeout)
-    let reply = try await token(["grant_type": "authorization_code", "code": code, "code_verifier": verifier, "redirect_uri": listener.address])
+    let answer = try await listener.answer(state: state, timeout: timeout)
+    let reply = try await token(["grant_type": "authorization_code", "code": answer["code"] ?? "", "code_verifier": verifier, "redirect_uri": listener.address])
     guard reply.scope?.split(separator: " ").contains(Substring(Self.scope)) ?? true else {
       throw ATError("Google did not give access to Drive files. Sign in again and leave the Drive box ticked.")
     }
-    guard let refresh = reply.refresh_token else { throw ATError("Google did not send a lasting sign-in. Remove And Then from your Google account's connections, then sign in again.") }
-    try keychain.set(refresh, for: clientID)
-    remember(reply, signedIn: true)
+    return (reply, answer)
   }
 
   /// Forgets the sign-in here at once, and asks Google to cancel it too.
@@ -138,7 +167,8 @@ private final class Loopback: @unchecked Sendable {
   }
   deinit { close(fd) }
 
-  func code(state: String, timeout: TimeInterval) async throws -> String {
+  /// What Google sent back: the code, and the folder if one was asked for.
+  func answer(state: String, timeout: TimeInterval) async throws -> [String: String] {
     try await withTaskCancellationHandler {
       try await withCheckedThrowingContinuation { done in
         DispatchQueue.global(qos: .userInitiated).async { done.resume(with: Result { try self.wait(state, Date().addingTimeInterval(timeout)) }) }
@@ -146,7 +176,7 @@ private final class Loopback: @unchecked Sendable {
     } onCancel: { lock.withLock { cancelled = true } }
   }
 
-  private func wait(_ state: String, _ deadline: Date) throws -> String {
+  private func wait(_ state: String, _ deadline: Date) throws -> [String: String] {
     while Date() < deadline {
       if lock.withLock({ cancelled }) { throw CancellationError() }
       var p = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
@@ -169,7 +199,7 @@ private final class Loopback: @unchecked Sendable {
         for item in URLComponents(string: address + line[1])?.queryItems ?? [] { query[item.name] = item.value }
       }
       guard query["state"] == state, query["code"] != nil || query["error"] != nil else { reply(client, "404 Not Found", "This page is only for signing in."); continue }
-      if let code = query["code"] { reply(client, "200 OK", "You are signed in. You can close this page and go back to And Then."); return code }
+      if query["code"] != nil { reply(client, "200 OK", "All done. You can close this page and go back to And Then."); return query }
       reply(client, "200 OK", "Nothing was connected. You can close this page.")
       throw ATError(query["error"] == "access_denied" ? "Google Drive was not connected, because access was declined." : "Google could not finish the sign-in. Try again.")
     }

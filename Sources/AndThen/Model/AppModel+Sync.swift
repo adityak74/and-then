@@ -5,7 +5,7 @@ import SwiftUI
 
 extension AppModel {
   private func digest(_ s: String) -> String { var h: UInt64 = 5381; for b in s.utf8 { h = h &* 33 &+ UInt64(b) }; return String(h, radix: 36) }
-  func driveAuth() -> DriveAuth { DriveAuth(clientID: prefs.driveClient, clientSecret: prefs.driveSecret(), openURL: { u in DispatchQueue.main.async { NSWorkspace.shared.open(u) } }, keychain: Prefs.keychain("Google Drive")) }
+  func driveAuth() -> DriveAuth { let key = prefs.driveKey; return DriveAuth(clientID: key.id, clientSecret: key.secret, openURL: { u in DispatchQueue.main.async { NSWorkspace.shared.open(u) } }, keychain: Prefs.keychain("Google Drive")) }
   private func remote() throws -> (RemoteStore, URL)? {
     switch prefs.sync {
     case .off: return nil
@@ -14,11 +14,11 @@ extension AppModel {
       return (FolderRemote(folder: URL(fileURLWithPath: prefs.syncFolder, isDirectory: true)), ATPaths.root.appendingPathComponent("sync-\(digest(prefs.syncFolder)).json"))
     case .drive:
       let a = driveAuth()
-      guard a.isSignedIn else { throw ATError("Sign in to Google Drive in Settings to sync.") }
+      guard a.isSignedIn else { throw ATError("Connect Google Drive in Settings to sync.") }
       return (DriveRemote(auth: a), driveState)
     }
   }
-  private var driveState: URL { ATPaths.root.appendingPathComponent("sync-drive-\(digest(prefs.driveClient)).json") }
+  private var driveState: URL { ATPaths.root.appendingPathComponent("sync-drive-\(digest(prefs.driveKey.id)).json") }
   func signOutOfDrive() { driveAuth().signOut(); try? FileManager.default.removeItem(at: driveState); prefs.sync = .off; prefs.lastSync = nil }
 
   /// Never holds up writing: everything happens elsewhere and failures are one plain line in Settings and the menu.

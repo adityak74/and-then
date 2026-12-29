@@ -57,6 +57,14 @@ enum SyncChoice: String, CaseIterable { case off, folder, drive }
 
   /// Runs with ANDTHEN_HOME keep their secrets apart from the person's own.
   static func keychain(_ what: String) -> Keychain { Keychain(service: (isTest ? "And Then Test " : "And Then ") + what) }
+  /// The key the app itself is registered with at Google, put in when a release is built. A copy built from source has none, and asks for one.
+  static let builtIn: (id: String, secret: String)? = {
+    guard let id = Bundle.main.object(forInfoDictionaryKey: "ATGoogleClient") as? String, !id.isEmpty else { return nil }
+    return (id, Bundle.main.object(forInfoDictionaryKey: "ATGoogleSecret") as? String ?? "")
+  }()
+  /// Somebody who already set up a key of their own keeps it.
+  var ownKey: Bool { !driveClient.isEmpty || Prefs.builtIn == nil }
+  var driveKey: (id: String, secret: String) { ownKey ? (driveClient, driveSecret()) : Prefs.builtIn! }
   @ObservationIgnored private var secret: (client: String, value: String)?
   /// The client secret lives in the keychain, and is read only when Google Drive is used. One left in the settings by an earlier version is moved.
   func driveSecret() -> String {

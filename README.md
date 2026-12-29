@@ -109,7 +109,7 @@ There is also a command line tool, and hooks that run your scripts when somethin
 This is an early version. It is good enough to write in, and these parts are not finished:
 
 - **Living Story** is new. It sometimes states as fact something the text only suggests; dismiss it and it stays dismissed.
-- **Google Drive sign-in** needs your own OAuth client ID and has only been tested against a stand-in. A synced folder is the simpler choice.
+- **Connect Google Drive** has only been tested against a stand-in so far. A copy you build yourself asks for your own OAuth client ID, unless you set `ANDTHEN_GOOGLE_CLIENT` and `ANDTHEN_GOOGLE_SECRET` when you run `scripts/bundle.sh`. A synced folder works without any of it.
 - Drawings sometimes get a face or a hand wrong. Draw the panel again.
 
 ## Build it yourself

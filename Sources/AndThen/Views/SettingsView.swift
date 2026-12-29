@@ -50,7 +50,9 @@ struct SyncSettings: View {
   @Environment(AppModel.self) private var model
   @State private var signedIn = false
   @State private var secret = ""
-  @State private var busy = false
+  @State private var account: String?
+  @State private var place: (page: URL, inside: String?)?
+  @State private var job: Task<Void, Never>?
   @State private var error: String?
   var body: some View {
     @Bindable var p = model.prefs
@@ -61,21 +63,43 @@ struct SyncSettings: View {
           Menu("Choose") { ForEach(FolderRemote.suggestions(), id: \.url) { s in Button(s.label) { p.syncFolder = s.url.path; model.sync(asked: false) } }; Divider(); Button("Other…") { choose() } }.fixedSize() } }
       }
       if p.sync == .drive {
-        if signedIn { LabeledContent("Google Drive") { HStack { Text("Signed in"); Button("Sign Out") { model.signOutOfDrive(); signedIn = false } } } } else {
+        if signedIn {
+          LabeledContent("Account") { HStack { Text(account ?? "Connected").lineLimit(1).truncationMode(.middle); Button("Disconnect") { job?.cancel(); model.signOutOfDrive(); signedIn = false; account = nil; place = nil } } }
+          LabeledContent("Folder") { HStack {
+            Text(place?.inside.map { "\($0) › And Then" } ?? "And Then").lineLimit(1).truncationMode(.middle)
+            if let u = place?.page { Button("Show") { NSWorkspace.shared.open(u) } }
+            if job == nil { Button("Choose…") { choosePlace() }.disabled(account == nil || place == nil || model.syncing) } else { waiting }
+          } }
+        } else if !p.ownKey {
+          LabeledContent("Google Drive") { if job == nil { Button("Connect Google Drive…") { signIn() } } else { waiting } }
+          Text("Opens Google in your browser to sign in. And Then makes a folder of its own there, and can open only its own files and a folder you choose.").font(.callout).foregroundStyle(.secondary)
+        } else {
           TextField("Client ID", text: $p.driveClient); SecureField("Client Secret", text: $secret)
           Text("Google asks each person to connect with their own free key. In [Google Cloud Console](https://console.cloud.google.com/apis/credentials), create an OAuth client of the type Desktop app, then paste its two values here.").font(.callout).foregroundStyle(.secondary)
-          HStack { Spacer(); if busy { ProgressView().controlSize(.small) }; Button("Sign In…") { signIn() }.disabled(p.driveClient.isEmpty || secret.isEmpty || busy) }
+          HStack { Spacer(); if job != nil { waiting }; Button("Sign In…") { signIn() }.disabled(p.driveClient.isEmpty || secret.isEmpty || job != nil) }
         }
       }
-      if p.sync != .off {
+      let ready = p.sync == .folder ? !p.syncFolder.isEmpty : p.sync == .drive && signedIn
+      if ready {
         LabeledContent("Last Synced") { HStack { if model.syncing { ProgressView().controlSize(.small) }; Text(p.lastSync.map { $0.formatted(date: .abbreviated, time: .shortened) } ?? "Not yet"); Button("Sync Now") { model.sync(asked: false) }.disabled(model.syncing).accessibilityIdentifier("sync.now") } }
       }
-      if let e = error ?? model.syncError { Text(e).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true) }
+      if let e = error ?? (ready ? model.syncError : nil) { Text(e).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true) }
       Text("Your writing is always on this Mac as plain text files. If two Macs change the same thing, both versions are kept.").font(.callout).foregroundStyle(.secondary)
-    }.formStyle(.grouped).frame(width: 520, height: 380).task(id: p.sync) { guard p.sync == .drive, !p.driveClient.isEmpty else { return }; secret = p.driveSecret(); signedIn = model.driveAuth().isSignedIn }
+    }.formStyle(.grouped).frame(width: 520, height: 380).task(id: p.sync) { guard p.sync == .drive, !p.ownKey || !p.driveClient.isEmpty else { return }; if p.ownKey { secret = p.driveSecret() }; signedIn = model.driveAuth().isSignedIn; if signedIn { await look() } }
   }
   private func choose() { let o = NSOpenPanel(); o.canChooseDirectories = true; o.canChooseFiles = false; o.canCreateDirectories = true; o.prompt = "Sync Here"; if o.runModal() == .OK, let u = o.url { model.prefs.syncFolder = u.path; model.sync(asked: false) } }
-  private func signIn() { busy = true; error = nil; Task { do { try model.prefs.setDriveSecret(secret); try await model.driveAuth().signIn(); signedIn = true; model.sync(asked: false) } catch { self.error = model.plain(error) }; busy = false } }
+  private var waiting: some View { HStack { ProgressView().controlSize(.small); Text("Finish in your browser").foregroundStyle(.secondary); Button("Cancel") { job?.cancel() } } }
+  private func browse(_ work: @escaping @MainActor () async throws -> Void) {
+    error = nil
+    job = Task { do { try await work(); NSApp.activate() } catch { if !(error is CancellationError) { self.error = model.plain(error) } }; job = nil }
+  }
+  private func signIn() { browse { if model.prefs.ownKey { try model.prefs.setDriveSecret(secret) }; try await model.driveAuth().signIn(); signedIn = true; await look(); model.sync(asked: false) } }
+  private func choosePlace() { guard let account else { return }; browse { try await DriveRemote(auth: model.driveAuth()).choosePlace(account: account); await look() } }
+  /// Who is connected and where the library is. Making the folder now means it can be shown and moved at once.
+  private func look() async {
+    let a = model.driveAuth()
+    do { account = try await a.account(); place = try await DriveRemote(auth: a).place() } catch { if !(error is CancellationError) { self.error = model.plain(error); signedIn = a.isSignedIn } }
+  }
 }
 struct AgentSettings: View {
   static var tool: String {

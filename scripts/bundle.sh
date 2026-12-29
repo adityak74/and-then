@@ -2,11 +2,15 @@
 # Builds "dist/And Then.app". Needs only the Command Line Tools. Installs nothing.
 # Usage: scripts/bundle.sh [scratch-path] [more swift build options, such as -j 4]
 set -euo pipefail
+setopt extendedglob
 cd "${0:A:h}/.."
 scratch=.build
 if (( $# )) && [[ $1 != -* ]]; then scratch=$1; shift; fi
 app="dist/And Then.app"
 version=${ANDTHEN_VERSION:-0.1.0}
+# The app's own Google key, for "Connect Google Drive". Without one, Settings asks each person for theirs. Never commit it.
+google_client=${ANDTHEN_GOOGLE_CLIENT:-} google_secret=${ANDTHEN_GOOGLE_SECRET:-}
+[[ $google_client$google_secret == [A-Za-z0-9._-]# ]] || { print -u2 "The Google key has characters it should not have."; exit 1; }
 
 swift build -c release --scratch-path "$scratch" "$@"
 bin=$(swift build -c release --scratch-path "$scratch" "$@" --show-bin-path)
@@ -39,6 +43,8 @@ cat > "$new/Contents/Info.plist" <<PLIST
   <key>CFBundleDevelopmentRegion</key><string>en</string>
   <key>CFBundleShortVersionString</key><string>$version</string>
   <key>CFBundleVersion</key><string>$version</string>
+  <key>ATGoogleClient</key><string>$google_client</string>
+  <key>ATGoogleSecret</key><string>$google_secret</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>LSApplicationCategoryType</key><string>public.app-category.productivity</string>
   <key>ATSApplicationFontsPath</key><string>Fonts</string>
