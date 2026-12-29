@@ -33,7 +33,7 @@ extension AppModel {
 
   /// Draws the beat being written, after a pause, and only if it has something to show.
   func autoDraw() {
-    guard prefs.step == .done, stripShown, prefs.autoDraw, screen == .writing, !focusMode, jobs.isEmpty, queue == nil, NSApp.isActive || Prefs.isTest,
+    guard prefs.step == .done, stripShown, prefs.autoDraw, prefs.model.draws, screen == .writing, !focusMode, jobs.isEmpty, queue == nil, NSApp.isActive || Prefs.isTest,
           let b = caretBeat, matches[b.id] == nil, Beats.words(b.text) >= 40, !refused.contains(b.text.hashValue) else { return }
     drawTask = Task { do { _ = try await draw(b) } catch { if !(error is CancellationError) { refused.insert(b.text.hashValue) } } }
   }

@@ -1,5 +1,6 @@
 import ATCore
 import ATStore
+import ATStudio
 import SwiftUI
 
 struct WritingSettings: View {
@@ -21,19 +22,28 @@ struct WritingSettings: View {
 struct ModelSettingsView: View {
   @Environment(AppModel.self) private var model
   @State private var status: (ready: Bool, message: String)?
+  @State private var here: [LocalModels.Model] = []
   var body: some View {
     @Bindable var p = model.prefs
     Form {
-      Picker("Assistant", selection: $p.model.provider) { Text("Claude").tag(ModelSettings.Provider.claude); Text("Codex").tag(ModelSettings.Provider.codex); Text("Custom Command").tag(ModelSettings.Provider.custom) }
+      Picker("Assistant", selection: $p.model.provider) { Text("Claude").tag(ModelSettings.Provider.claude); Text("Codex").tag(ModelSettings.Provider.codex); Text("On This Mac").tag(ModelSettings.Provider.local); Text("Custom Command").tag(ModelSettings.Provider.custom) }
         .onChange(of: p.model.provider) { _, v in p.model.model = v == .claude ? "opus" : "" }
       if p.model.provider == .custom {
         TextField("Command", text: $p.model.customCommand, prompt: Text("my-model --json")).font(.body.monospaced())
         Text("It gets the request on standard input and answers with JSON on standard output.").font(.callout).foregroundStyle(.secondary)
+      } else if p.model.provider == .local {
+        Picker("Model", selection: $p.model.model) {
+          if !here.contains(where: { $0.name == p.model.model }) { Text(p.model.model.isEmpty ? "None" : p.model.model).tag(p.model.model) }
+          ForEach(here, id: \.name) { m in Text("\(m.name)  (\(m.size.formatted(.byteCount(style: .file))))").tag(m.name) }
+        }
+        if here.first(where: { $0.name == p.model.model })?.thinks == true { Toggle("Think First", isOn: Binding { p.model.think ?? false } set: { p.model.think = $0 }) }
+        Picker("Drawings", selection: $p.model.artist) { Text("None").tag(ModelSettings.Provider?.none); Text("The Same Model").tag(ModelSettings.Provider?.some(.local)); Divider(); Text("Claude").tag(ModelSettings.Provider?.some(.claude)); Text("Codex").tag(ModelSettings.Provider?.some(.codex)) }
+        Text("Runs with [Ollama](https://ollama.com). Thinking first is slower and often better. Small models draw poorly, and none of them can look facts up.").font(.callout).foregroundStyle(.secondary)
       } else { TextField("Model", text: $p.model.model, prompt: Text("Its own default")) }
       LabeledContent("Status") { HStack { if let s = status { Image(systemName: s.ready ? "checkmark.circle.fill" : "exclamationmark.triangle.fill").foregroundStyle(s.ready ? .green : .orange); Text(s.message).fixedSize(horizontal: false, vertical: true) } else { ProgressView().controlSize(.small) } } }
-      Text("And Then uses the assistant you are already signed in to on this Mac. It never types into your draft.").font(.callout).foregroundStyle(.secondary)
-    }.formStyle(.grouped).frame(width: 520, height: 300)
-      .task(id: p.model) { status = nil; try? await Task.sleep(nanoseconds: 400_000_000); guard !Task.isCancelled else { return }; let s = await model.studio.status(); if !Task.isCancelled { status = s } }
+      Text(p.model.provider == .local ? "It never types into your draft." : "And Then uses the assistant you are already signed in to on this Mac. It never types into your draft.").font(.callout).foregroundStyle(.secondary)
+    }.formStyle(.grouped).frame(width: 520, height: p.model.provider == .local ? 400 : 300)
+      .task(id: p.model) { status = nil; try? await Task.sleep(nanoseconds: 400_000_000); guard !Task.isCancelled else { return }; if p.model.provider == .local { here = (try? await LocalModels().list()) ?? [] }; let s = await model.studio.status(); if !Task.isCancelled { status = s } }
   }
 }
 struct SyncSettings: View {

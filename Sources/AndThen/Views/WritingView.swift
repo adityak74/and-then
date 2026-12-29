@@ -184,7 +184,7 @@ private struct NeedsCard: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
       Text("Your first panel is waiting").font(.headline)
-      Text("Drawings and second opinions use your own Claude or Codex. \(model.needs ?? "")").font(.body).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+      Text("Drawings and second opinions use your own Claude or Codex, or a model on this Mac. \(model.needs ?? "")").font(.body).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
       HStack(spacing: 2) {
         Button("Check Again") { model.checkAgain() }.buttonStyle(InGlass()).control("needs.check", "Check again")
         Button("Later") { model.later() }.buttonStyle(InGlass()).control("needs.later", "Later")

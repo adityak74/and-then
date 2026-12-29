@@ -148,13 +148,22 @@ public struct LensResult: Codable, Equatable, Sendable {
   public init(headline: String, items: [LensItem], others: [String] = []) { self.headline = headline; self.items = items; self.others = others }
 }
 
-/// Which model does the thinking. Everything goes through a command the writer already has signed in.
+/// Which model does the thinking: a command the writer already has signed in, or a model on this Mac.
 public struct ModelSettings: Codable, Equatable, Sendable {
-  public enum Provider: String, Codable, CaseIterable, Sendable { case claude, codex, custom }
+  public enum Provider: String, Codable, CaseIterable, Sendable { case claude, codex, local, custom }
   public var provider: Provider
   public var model: String         // alias passed to the CLI; "" = the CLI's default
+  /// These two count only for a model on this Mac. They are optional so that settings saved by older versions still open.
+  public var think: Bool?          // let it reason before it answers
+  public var artist: Provider?     // who draws; nil = nobody
   public var customCommand: String // shell command: prompt on stdin, JSON on stdout
   public init(provider: Provider = .claude, model: String = "opus", customCommand: String = "") { self.provider = provider; self.model = model; self.customCommand = customCommand }
+  public var draws: Bool { provider != .local || artist != nil }
+  /// The settings to draw with.
+  public var forDrawing: ModelSettings {
+    guard provider == .local, let artist, artist != .local else { return self }
+    return ModelSettings(provider: artist, model: artist == .claude ? "opus" : "", customCommand: customCommand)
+  }
 }
 
 public struct ATError: LocalizedError, Equatable, Sendable {

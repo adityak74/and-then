@@ -72,6 +72,7 @@ extension AppModel {
   }
   private func firstPanel() {
     guard needs == nil, jobs.isEmpty else { return }
+    guard prefs.model.draws else { prefs.step = .done; return }      // nobody draws: the first run ends with the writing
     after("firstPanel", 0) { [weak self] in
       Task { @MainActor in
         guard let self else { return }

@@ -5,8 +5,9 @@ import ATCore
 struct ModelClient: Sendable {
   struct Answer { var json: Data; var seenURLs: Set<String>? }   // seenURLs: what the web search really returned, when known
   let settings: ModelSettings
+  var local = LocalModels()
   var name: String { Self.name(settings.provider) }
-  static func name(_ p: ModelSettings.Provider) -> String { p == .claude ? "Claude" : p == .codex ? "Codex" : "Your command" }
+  static func name(_ p: ModelSettings.Provider) -> String { p == .claude ? "Claude" : p == .codex ? "Codex" : p == .local ? "The model on this Mac" : "Your command" }
   private var zsh: URL { URL(fileURLWithPath: "/bin/zsh") }
 
   func ask(system: String, prompt: String, schema: String, web: Bool = false, timeout: TimeInterval) async throws -> Answer {
@@ -14,6 +15,10 @@ struct ModelClient: Sendable {
       switch settings.provider {
       case .claude: return try await claude(system, prompt, schema, web, timeout)
       case .codex: return try await codex(system, prompt, schema, web, timeout)
+      case .local:
+        // It cannot search, so it has seen no pages: without a source, a fact check stays "unclear". Slower than a service, so it gets longer.
+        let slow = max(schema == Drawing.schema ? 900 : 300, timeout)
+        return Answer(json: try await local.ask(model: settings.model, think: settings.think ?? false, system: system, prompt: prompt, schema: schema, timeout: slow), seenURLs: [])
       case .custom: return try await custom(system, prompt, schema, timeout)
       }
     } catch CommandFailure.timedOut {

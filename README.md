@@ -76,13 +76,23 @@ Or by hand:
 
 1. [Download And-Then.dmg](https://github.com/adityak74/and-then/releases/latest/download/And-Then.dmg) and drag **And Then** to Applications. It runs on Apple silicon and Intel Macs with macOS 14 or later.
 2. macOS will refuse to open it the first time, because it is not notarized. Try to open it once, then go to **System Settings › Privacy & Security**, scroll down and click **Open Anyway**. You only do this once.
-3. The lenses and drawings use a model you already have. Install [Claude Code](https://code.claude.com/docs/en/setup) and sign in with your own Claude account, or choose Codex or any command of your own in Settings. Writing, snapshots and the dictionary work without any of this.
+3. The lenses and drawings use a model you already have. Install [Claude Code](https://code.claude.com/docs/en/setup) and sign in with your own Claude account, or choose Codex, a model on this Mac or any command of your own in Settings. Writing, snapshots and the dictionary work without any of this.
 
 ## Using it
 
 The first run is one question, "Where did you first write?", and then a blank page. Write about something that happened today, and stop when you like. At around forty words your first panel appears; it takes about a minute.
 
-**What leaves your Mac.** Your drafts stay on your Mac unless you turn on sync. When you use a lens, or a panel is drawn, the passage and some of the text around it go to the model you chose, under your own account. Panels are drawn as you write while the strip is showing, and the story is read as you write; you can turn off either in Settings. The app runs your own signed-in command line tool and never sees your password or tokens. It has no accounts and no analytics.
+**What leaves your Mac.** Your drafts stay on your Mac unless you turn on sync. When you use a lens, or a panel is drawn, the passage and some of the text around it go to the model you chose, under your own account. With a model on this Mac they go nowhere, unless you let Claude or Codex draw. Panels are drawn as you write while the strip is showing, and the story is read as you write; you can turn off either in Settings. The app runs your own signed-in command line tool and never sees your password or tokens. It has no accounts and no analytics.
+
+## Using a model on your Mac
+
+Install [Ollama](https://ollama.com) and get a model, then choose **On This Mac** in **Settings › Assistant** and pick it. Any chat model works. [Qwen3-8B-Drama-Thinking](https://huggingface.co/FutureMa/Qwen3-8B-Drama-Thinking) is trained on dramatic scenes, and needs about 9 GB of disk space:
+
+```sh
+ollama pull hf.co/Sorawiz/Qwen3-8B-Drama-Thinking-Q8_0-GGUF
+```
+
+A model on your Mac cannot search the web, so a fact check there never calls anything right or wrong. Drawing is off until you choose who draws.
 
 ## Working with agents
 

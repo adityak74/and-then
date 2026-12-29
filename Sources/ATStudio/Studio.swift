@@ -3,13 +3,15 @@ import ATCore
 
 public final class Studio: StudioServing {
   private let settings: @Sendable () -> ModelSettings
-  public init(settings: @escaping @Sendable () -> ModelSettings) { self.settings = settings }
+  private let local: LocalModels
+  public convenience init(settings: @escaping @Sendable () -> ModelSettings) { self.init(local: LocalModels(), settings: settings) }
+  init(local: LocalModels, settings: @escaping @Sendable () -> ModelSettings) { self.local = local; self.settings = settings }
 
   public func look(_ request: LensRequest) async throws -> LensResult {
     guard !request.passage.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw ATError("There is nothing here to look at yet. Write a line first.") }
     if request.lens == .ask, request.ask.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { throw ATError("Type a question first.") }
-    let client = ModelClient(settings: settings()), web = request.lens == .factcheck
-    let answer = try await client.ask(system: Lenses.system(request), prompt: Lenses.prompt(request, web: client.settings.provider != .custom),
+    let client = ModelClient(settings: settings(), local: local), web = request.lens == .factcheck
+    let answer = try await client.ask(system: Lenses.system(request), prompt: Lenses.prompt(request, web: [.claude, .codex].contains(client.settings.provider)),
                                       schema: Lenses.schema(request.lens), web: web, timeout: Lenses.timeout(request.lens))
     let result = try Lenses.result(answer, for: request)
     return web && client.settings.provider == .codex ? await Lenses.followed(result) : result
@@ -17,7 +19,8 @@ public final class Studio: StudioServing {
 
   public func draw(beat: Beat, project: Project, before: String, style: PanelStyle) async throws -> (panel: Panel, cast: [CastEntry]) {
     guard beat.text.contains(where: \.isLetter) else { throw ATError("There is nothing to draw here yet. Write a line first.") }
-    let client = ModelClient(settings: settings())
+    guard settings().draws else { throw ATError("Drawing is off. Choose who draws in Settings, under Assistant.") }
+    let client = ModelClient(settings: settings().forDrawing, local: local)
     let system = Drawing.system(style: style, kind: project.kind), prompt = Drawing.prompt(beat: beat, project: project, before: before)
     func attempt(_ note: String) async throws -> (Drawing.Raw, [String]) {
       let a = try await client.ask(system: system, prompt: prompt + note, schema: Drawing.schema, timeout: 300)
@@ -41,11 +44,19 @@ public final class Studio: StudioServing {
 
   /// One question from another module, answered as a JSON object that fits `schema`. Nothing in the answer has been checked.
   public func answer(system: String, prompt: String, schema: String, timeout: TimeInterval) async throws -> Data {
-    try await ModelClient(settings: settings()).ask(system: system, prompt: prompt, schema: schema, timeout: timeout).json
+    try await ModelClient(settings: settings(), local: local).ask(system: system, prompt: prompt, schema: schema, timeout: timeout).json
   }
 
   public func status() async -> (ready: Bool, message: String) {
-    let s = settings(), client = ModelClient(settings: s)
+    let s = settings(), client = ModelClient(settings: s, local: local)
+    if s.provider == .local {
+      do {
+        let have = try await local.list()
+        if have.isEmpty { return (false, "Ollama has no models yet. Get one in Terminal, for example with “ollama pull qwen3:8b”.") }
+        if s.model.isEmpty { return (false, "Choose a model.") }
+        return have.contains { $0.name == s.model } ? (true, "Ready. Your writing stays on this Mac\(s.artist == nil || s.artist == .local ? "." : ", except what is drawn.")") : (false, "“\(s.model)” is not on this Mac. Choose another model.")
+      } catch let e as ATError { return (false, e.message) } catch { return (false, "Ollama did not answer. Quit it, open it again, then try again.") }
+    }
     if s.provider == .custom {
       return s.customCommand.trimmingCharacters(in: .whitespaces).isEmpty ? (false, "No command is set. Add one in Settings.") : (true, "Ready, using your own command.")
     }
