@@ -63,7 +63,7 @@ struct SlotView: View {
                   } label: { Image(systemName: "ellipsis") }.menuIndicator(.hidden).fixedSize().quietButton().controlSize(.small).accessibilityLabel("More")
                 }
               }
-            }.padding(10).transition(.opacity)
+            }.padding(10).transition(.asymmetric(insertion: .opacity, removal: .opacity.animation(.easeOut(duration: 0.1))))
           }
         }
         Caption(text: slot.words)
@@ -98,12 +98,14 @@ private struct LastFrame: View {
     ZStack {
       EmptyFrame(paper: paper, colors: c).opacity(1 - closed)
       RoundedRectangle(cornerRadius: paper == .onebit ? 0 : paper == .bluescreen ? 10 : paper == .exercisebook ? 3 : 6, style: .continuous).inset(by: 0.75).trim(from: 0, to: closed).stroke(c.roomInk.color.opacity(0.7), style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
+      // The old words go at once and the new ones wait until the strip has come to rest.
+      let words = AnyTransition.asymmetric(insertion: .opacity.animation(.easeInOut(duration: 0.7).delay(Motion.still ? 0 : 0.7)), removal: .opacity.animation(.easeOut(duration: 0.1)))
       if done, let p = project {
         VStack(spacing: 10) {
           Text("The end.").font(paper.voice(28)).foregroundStyle(c.roomInk.color)
           Text(Say.span(p.created, p.ended)).font(paper.voice(14)).foregroundStyle(c.roomFaint.color).multilineTextAlignment(.center)
-        }.padding(.horizontal, 20).transition(.opacity)
-      } else { Text("And then?").font(paper.voice(21)).foregroundStyle(c.roomFaint.color).transition(.opacity) }
+        }.padding(.horizontal, 20).transition(words)
+      } else { Text("And then?").font(paper.voice(21)).foregroundStyle(c.roomFaint.color).transition(words) }
     }
     .onChange(of: done) { _, d in withAnimation(Motion.still ? nil : .easeInOut(duration: d ? 1.4 : 0.4)) { closed = d ? 1 : 0 } }
   }

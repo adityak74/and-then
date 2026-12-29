@@ -50,7 +50,7 @@ Beside the text, your story appears as a comic strip, a panel for each passage, 
 
 ![Four of the pages: Exercise Book, Typewriter, Blue Screen and One Bit](docs/images/pages.png)
 
-**The drawer.** Unfinished pieces are listed by the last line you wrote, with the cursor waiting after it.
+**The drawer.** Unfinished pieces are listed by the last line you wrote, with the cursor waiting after it. Mark one as finished and its last empty panel closes around "The end."
 
 ![The drawer, listing unfinished pieces by their last line](docs/images/drawer.png)
 

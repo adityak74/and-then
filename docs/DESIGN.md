@@ -4,7 +4,7 @@ A native macOS writing app (SwiftPM, SwiftUI + AppKit, macOS 14+, Command Line T
 
 ## The promise
 1. The writer writes. The app never types into the draft, never autocompletes, never offers the next sentence unasked. There is no API, for the UI's own AI or for agents, that edits the draft. Everything AI-made arrives as a card that goes away, or a margin note/proposal the writer applies.
-2. Captions on panels and reels are the writer's own words, verbatim. Panels draw only what is already on the page. Every strip and reel ends on an empty panel: "And then?"
+2. Captions on panels and reels are the writer's own words, verbatim. Panels draw only what is already on the page. Every strip and reel ends on an empty panel: "And then?" When a piece is marked as finished, a line closes that panel around "The end." with the dates it was begun and finished, the lens bar and margin marks go, and an untitled piece is asked once for a name. "Keep Writing" undoes it.
 3. Nothing is ever lost: plain text files, saved within 300 ms, snapshots, sync with conflict copies.
 
 ## Modules (each owned by one builder; do not edit others' files or Package.swift / ATCore Models+Contracts)

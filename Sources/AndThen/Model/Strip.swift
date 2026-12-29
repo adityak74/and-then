@@ -27,6 +27,8 @@ struct Slot: Identifiable, Equatable {
   var width: CGFloat = 260 { didSet { if width != oldValue { measure(); place() } } }
   /// What the writer scrolled by hand over the strip once the text could not move any further.
   var nudge: CGFloat = 0
+  /// The last frame says "The end.", so with the caret in the last beat it is the one kept in sight.
+  var finished = false
   @ObservationIgnored var caption: (String) -> NSFont = { _ in .systemFont(ofSize: 13) }
   @ObservationIgnored var spanOf: (NSRange) -> (top: CGFloat, bottom: CGFloat) = { _ in (0, 0) }
   @ObservationIgnored var geometry: EditorGeometry!
@@ -88,7 +90,8 @@ struct Slot: Identifiable, Equatable {
   var active: Slot? { let c = geometry.caret.midY; return slots.last { $0.kind != .end && $0.top <= c && c <= $0.bottom + 90 } }
   /// While the caret is in sight, the whole panel of its beat is too. The pull lets go gently as the caret scrolls away.
   private func kept(_ raw: CGFloat, _ y: CGFloat, _ h: CGFloat) -> CGFloat {
-    guard let s = active else { return raw }
+    guard var s = active ?? (finished ? slots.last : nil) else { return raw }
+    if finished, slots.count > 1, s.id == slots[slots.count - 2].id { s = slots[slots.count - 1] }
     let c = geometry.caret.midY - y, pull = 1 - min(1, max(0, max(-c, c - h)) / 160)
     let want = min(max(raw, s.stripY + s.height / 2 + 20 - h), s.stripY - s.height / 2 - 124)
     return raw + (want - raw) * pull

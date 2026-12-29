@@ -187,7 +187,7 @@ private struct EndBar: View {
   var body: some View {
     HStack(spacing: 10) {
       if model.untitled {
-        TextField("What is it called?", text: $text).textFieldStyle(.plain).frame(width: 260).onSubmit { model.rename(text); model.focusText() }.onExitCommand { text = ""; model.focusText() }.accessibilityIdentifier("end.title")
+        TextField("What is it called?", text: $text).textFieldStyle(.plain).frame(width: 180).onSubmit { model.rename(text); model.focusText() }.onExitCommand { text = ""; model.focusText() }.accessibilityIdentifier("end.title")
       }
       Button("Keep Writing") { if let p = model.project { model.finish(p.id, false); model.focusText() } }.buttonStyle(InGlass()).control("end.reopen", "Mark as unfinished and keep writing")
     }.font(.body).padding(.leading, model.untitled ? 18 : 6).padding(.trailing, 6).frame(height: 40).floating(Capsule()).padding(.horizontal, 12)

@@ -263,7 +263,8 @@ struct Presence: Equatable { var name: String; var doing: String; var at = Date(
     withAnimation(Motion.room) {
       change(id) { $0.finished = on; $0.ended = on ? Date() : nil }
       guard project?.id == id, project?.finished == on else { return }
-      closeCard(); stopAsking(); leaving = nil; greeting = nil; marks()
+      closeCard(); stopAsking(); leaving = nil; greeting = nil; marks(); restrip()
+      if on { editor.view.setSelectedRange(NSRange(location: editor.length, length: 0)) }
     }
     guard on, project?.id == id, screen == .writing else { return }
     editor.center(editor.length)

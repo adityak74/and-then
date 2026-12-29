@@ -8,11 +8,12 @@ extension AppModel {
 
   func restrip() {
     guard let p = project else { strip.set([]); return }
+    strip.finished = p.finished
     var s: [Slot] = []
     let drawing = jobs.map { j in beats.last { $0.range.location <= j.range.location }?.id ?? 0 }
     for b in beats {
       if let i = drawing.firstIndex(of: b.id) { s.append(Slot(id: "draw-\(jobs[i].id)", kind: .drawing, beat: b.id, range: b.range, words: AppModel.opening(b.text))) }
-      else if let panel = matches[b.id] { s.append(Slot(id: panel.id, kind: .panel(panel, stale: stale.contains(b.id)), beat: b.id, range: b.range, words: panel.quote)) }
+      else if let panel = matches[b.id] { s.append(Slot(id: panel.id, kind: .panel(panel, stale: project?.finished != true && stale.contains(b.id)), beat: b.id, range: b.range, words: panel.quote)) }
     }
     s.append(Slot(id: "end-\(p.id)", kind: .end, beat: nil, range: NSRange(location: editor.length, length: 0), words: ""))
     let same = s.map(\.id) == strip.slots.map(\.id)
