@@ -1,4 +1,8 @@
 .build*/
 dist/
+shots/
+.nuget/
+windows/App/bin/
+windows/App/obj/
 .DS_Store
 .claude/worktrees/
