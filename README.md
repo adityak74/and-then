@@ -64,8 +64,18 @@ Beside the text, your story appears as a comic strip, a panel for each passage, 
 
 ## Install
 
+In Terminal:
+
+```sh
+curl -fsSL https://adityakarnam.com/and-then/install.sh | sh
+```
+
+This downloads the latest release, checks it against its checksum, puts the app in Applications and opens it. The app is not notarized by Apple yet, and installed this way macOS does not stop to ask about that. You can [read the script](https://adityakarnam.com/and-then/install.sh) first, and run the same line again to update.
+
+Or by hand:
+
 1. [Download And-Then.dmg](https://github.com/adityak74/and-then/releases/latest/download/And-Then.dmg) and drag **And Then** to Applications. It runs on Apple silicon and Intel Macs with macOS 14 or later.
-2. The app is not notarized by Apple yet, so macOS will refuse to open it the first time. Try to open it once, then go to **System Settings › Privacy & Security**, scroll down and click **Open Anyway**. You only do this once.
+2. macOS will refuse to open it the first time, because it is not notarized. Try to open it once, then go to **System Settings › Privacy & Security**, scroll down and click **Open Anyway**. You only do this once.
 3. The lenses and drawings use a model you already have. Install [Claude Code](https://code.claude.com/docs/en/setup) and sign in with your own Claude account, or choose Codex or any command of your own in Settings. Writing, snapshots and the dictionary work without any of this.
 
 ## Using it
