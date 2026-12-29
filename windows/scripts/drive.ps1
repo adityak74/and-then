@@ -118,11 +118,28 @@ Step 'All writing' {
   Find 'new' | Out-Null; Start-Sleep 1; Keys '^n'; Find 'draft' | Out-Null; Keys 'A second piece, just begun.'; Start-Sleep 1; Keys '^l'; Find 'new' | Out-Null; Start-Sleep 2; Shot '26-drawer-dark'
   Set-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize' AppsUseLightTheme 1; Start-Sleep 2; Shot '27-drawer'
 }
+Step 'Nothing is corrected behind the writer''s back' {
+  if (-not (Try-Find 'draft')) { Keys '{ENTER}'; Find 'draft' | Out-Null }; Focus-Draft; Keys '^{END}{ENTER}{ENTER}'
+  foreach ($w in 'The', 'neighbour', 'liked', 'the', 'colour', 'of', 'teh', 'harbour', 'recieved.') { Keys "$w " }
+  Start-Sleep 1; Check (((Drafts) -join '|').Contains('The neighbour liked the colour of teh harbour recieved. ')) 'the words stay as typed'; Shot '31-own-spelling'
+}
+Step 'By keyboard alone' {
+  Focus-Draft; Keys '{F6}'; $f = $A::FocusedElement.Current; Check ($f.AutomationId -like 'lens.*') "F6 goes to the lens bar: $($f.AutomationId)"; Keys '{F6}{F6}'; Check ($A::FocusedElement.Current.AutomationId -eq 'draft') 'and comes round to the page'
+}
+Step 'A long book' {
+  $from = Get-ChildItem "$library/Library" -Directory | Where-Object { Test-Path "$($_.FullName)/draft.md" } | Select-Object -First 1; $id = [guid]::NewGuid().ToString(); $to = "$library/Library/$id"; New-Item -ItemType Directory $to | Out-Null
+  $j = Get-Content -Raw "$($from.FullName)/project.json" | ConvertFrom-Json; $j.id = $id; $j.title = 'A long book'; $j | ConvertTo-Json -Depth 9 | Set-Content "$to/project.json"
+  $b = [Text.StringBuilder]::new(); foreach ($c in 1..40) { [void]$b.Append("# Chapter $c`n`n"); foreach ($q in 1..40) { [void]$b.Append("$first It was *late*, and nobody in the house had thought to look at the clock since the rain began, or to ask who was still out.`n`n") } }; [IO.File]::WriteAllText("$to/draft.md", $b.ToString())
+  $env:ANDTHEN_AGENT = 'Scout'; Start-Sleep 6; $t = Get-Date; & "$App/andthen-mcp.exe" call open_project "{`"id`":`"$id`"}" | Out-Null; "    opened after $([int]((Get-Date) - $t).TotalMilliseconds) ms"
+  Start-Sleep 3; Focus-Draft; Keys '^{HOME}{DOWN}{DOWN}{END}'; $t = Get-Date; [System.Windows.Forms.SendKeys]::SendWait(' These words were added in the middle of a very long book, one after another.'); Focus-Draft
+  for ($n = 0; $n -lt 100 -and -not [IO.File]::ReadAllText("$to/draft.md").Contains('one after another.'); $n++) { Start-Sleep -Milliseconds 100 }
+  $ms = [int]((Get-Date) - $t).TotalMilliseconds; "    76 letters in $ms ms, in $((Find 'count').Current.Name)"; Shot '32-long-book'; Check ($ms -lt 8000) 'typing keeps up'
+}
 Step 'It comes back where it was' {
-  $t = Try-Find 'draft'; if (-not $t) { Keys '{ENTER}'; Find 'draft' | Out-Null }; Close-App; Check (-not (Test-Path "$library/errors.log")) 'nothing went wrong on the way'; Start-App; Find 'draft' 30 | Out-Null; Shot '28-again'
+  $t = Try-Find 'draft'; if (-not $t) { Keys '{ENTER}'; Find 'draft' | Out-Null }; Close-App; Start-App; Find 'draft' 30 | Out-Null; Shot '28-again'
 }
 Step 'After a crash' { Focus-Draft; Keys '^{END} Last words.'; Start-Sleep 1; $script:p.Kill(); $script:p.WaitForExit(); Check ((Drafts) -join '' -match 'Last words\.') 'the last words are on disk'; Start-App; Find 'draft' 30 | Out-Null; Find 'Show History' -Name | Out-Null; Shot '29-after-a-crash' }
-Step 'Closing' { Close-App }
+Step 'Closing' { Close-App; Check (-not (Test-Path "$library/errors.log")) 'nothing went wrong on the way' }
 
 if ($script:p -and -not $script:p.HasExited) { $script:p.Kill() }
 Stop-Process $google -ErrorAction SilentlyContinue

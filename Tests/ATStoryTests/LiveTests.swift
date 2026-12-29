@@ -1,3 +1,4 @@
+#if os(macOS)      // it draws the panels it reads with SwiftUI, and uses real assistants
 import ATCore
 import ATStudio
 import Foundation
@@ -106,3 +107,4 @@ enum Replay {
     return s + "\nCLASHES\n" + m.clashes.map { "   \($0.text) «\($0.first)» «\($0.second)»\n" }.joined()
   }
 }
+#endif

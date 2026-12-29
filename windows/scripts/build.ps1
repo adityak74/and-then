@@ -51,10 +51,10 @@ if ($App) {
   Copy-Item 'Resources/Fonts/KleeOne-*', 'Resources/Fonts/NanumPenScript-*' "$out/Fonts"
   Join-Fonts ('Regular', 'Bold', 'Italic', 'BoldItalic' | ForEach-Object { "$root/Resources/Fonts/AndThen-$_.ttf" }) "$out/Fonts/AndThen.ttc"
   Copy-Item 'windows/App/AndThen.ico' $out
-  Copy-Item 'LICENSE' "$out/Licences/And Then.txt"; Copy-Item 'NOTICE.md' "$out/Licences/NOTICE.md"
-  foreach ($p in 'microsoft.windowsappsdk.winui', 'microsoft.windowsappsdk.base', 'microsoft.windowsappsdk.foundation') {
+  Copy-Item 'LICENSE' "$out/Licences/And Then.txt"; Copy-Item 'NOTICE.md' "$out/Licences/NOTICE.md"; Copy-Item 'windows/installer/licences/*' "$out/Licences"
+  foreach ($p in 'microsoft.windowsappsdk.winui', 'microsoft.windowsappsdk.base', 'microsoft.windowsappsdk.foundation', 'microsoft.windowsappsdk.interactiveexperiences', 'microsoft.netcore.app.runtime.win-x64') {
     $d = Get-ChildItem "$(if ($env:NUGET_PACKAGES) { $env:NUGET_PACKAGES } else { "$HOME/.nuget/packages" })/$p" -Directory -ErrorAction SilentlyContinue | Select-Object -Last 1
-    if ($d) { Get-ChildItem $d -File -Filter '*icense*' | ForEach-Object { Copy-Item $_ "$out/Licences/$p-$($_.Name)" } }
+    if ($d) { Get-ChildItem $d -File | Where-Object Name -match 'license|notice' | ForEach-Object { Copy-Item $_ "$out/Licences/$p-$($_.Name)" } }
   }
   # The app's own Google key, for "Connect Google Drive". Without one, Settings asks each person for theirs. Never commit it.
   if ($env:ANDTHEN_GOOGLE_CLIENT) {

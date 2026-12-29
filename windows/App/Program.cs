@@ -36,6 +36,8 @@ partial class App(bool background) : Application, IXamlMetadataProvider {
   protected override void OnLaunched(LaunchActivatedEventArgs a) {
     UnhandledException += (_, e) => { Log.Write("App", e.Exception); e.Handled = window != null; };      // a slip in drawing must not take someone's words with it
     Resources.MergedDictionaries.Add(new XamlControlsResources());
+    // Titles, questions and notes are written as they are typed; Windows would otherwise put its own spelling in.
+    var plain = new Style(typeof(TextBox)) { BasedOn = (Style)Resources["DefaultTextBoxStyle"] }; plain.Setters.Add(new Setter(TextBox.IsSpellCheckEnabledProperty, false)); Resources[typeof(TextBox)] = plain;
     window = new MainWindow(background);
     var ui = window.DispatcherQueue; ThreadPool.RegisterWaitForSingleObject(Program.Knock!, (_, _) => ui.TryEnqueue(() => window.Forward()), null, -1, false);
   }

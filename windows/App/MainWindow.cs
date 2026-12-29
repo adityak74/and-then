@@ -37,7 +37,7 @@ partial class MainWindow : Window {
     AutomationProperties.SetLiveSetting(notices, AutomationLiveSetting.Polite);
     model.Changed += p => { try { Show(p); } catch (Exception e) { Log.Write("Show " + p, e); } };
     model.Attention = Forward; model.ShowHistory = p => _ = Dialogs.History(this, model, p); model.Picture = Picture;
-    root.ActualThemeChanged += (_, _) => Theme(); Theme();
+    root.ActualThemeChanged += (_, _) => DispatcherQueue.TryEnqueue(() => { Theme(); Room(); }); Theme();
     var access = new Windows.UI.ViewManagement.AccessibilitySettings(); model.Strong = access.HighContrast;
     Shortcuts(); Dropping(); Place(background);
     Activated += (_, e) => { if (e.WindowActivationState == WindowActivationState.Deactivated) model.Settle(); else if (model.Project != null && (model.Prefs.LastSync is not { } l || Say.Now - l > 60)) model.Sync(false); };
@@ -49,7 +49,7 @@ partial class MainWindow : Window {
   public XamlRoot Root => root.XamlRoot;
   public Model Model => model;
   public void Forward() { if (AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized } o) o.Restore(); AppWindow.Show(); Activate(); }
-  void Theme() { model.Dark = root.ActualTheme == ElementTheme.Dark; if (AppWindow.TitleBar is { } t) t.PreferredTheme = model.Dark ? TitleBarTheme.Dark : TitleBarTheme.Light; drop.BorderBrush = Ui.Theme("AccentFillColorDefaultBrush"); model.Dress(); Show(Part.Drawer); }
+  void Theme() { model.Dark = root.ActualTheme == ElementTheme.Dark; if (AppWindow.TitleBar is { } t) t.PreferredTheme = model.Dark ? TitleBarTheme.Dark : TitleBarTheme.Light; drop.BorderBrush = Ui.Theme("AccentFillColorDefaultBrush"); model.Dress(); }
 
   void Place(bool background) {
     var k = Scale; var area = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Primary).WorkArea; int w0 = Math.Min((int)(1200 * k), area.Width - 40), h0 = Math.Min((int)(820 * k), area.Height - 40);

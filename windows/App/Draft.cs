@@ -52,7 +52,8 @@ partial class Draft : Grid {
     Box.Resources["TextControlBorderThemeThickness"] = new Thickness(0); Box.Resources["TextControlBorderThemeThicknessFocused"] = new Thickness(0);
     Box.Document.UndoLimit = 0;                       // its own history would also remember every change of colour; see Undo below
     Box.TextChanged += (_, _) => Heard();
-    Box.SelectionChanged += (_, _) => { if (quiet) return; var s = Selection; if (Box.Document.Selection is not null) before = s; Selected?.Invoke(); };
+    Box.SelectionChanged += (_, _) => { if (quiet) return; var s = Selection; if (Box.Document.GetRange(0, int.MaxValue).EndPosition is var n && (n == Text.Length || n == Text.Length + 1)) before = s;      // else the box is ahead of what was heard, and this caret belongs to the next change
+      Selected?.Invoke(); };
     Box.TextCompositionStarted += (_, _) => composing = true;
     Box.TextCompositionEnded += (_, _) => { composing = false; Heard(); if (late is { } l) { late = null; Restyle(l); } };
     Box.Paste += (_, e) => { e.Handled = true; _ = Paste(); };
@@ -93,6 +94,7 @@ partial class Draft : Grid {
     if (quiet) return;
     var now = Read(); var was = Text;
     if (now == was) return;
+    if (Corrected(was, now) is { } typed) { now = typed; quiet = true; Box.Document.BatchDisplayUpdates(); PutBack(typed); Box.Document.ApplyDisplayUpdates(); quiet = false; }
     int a = was.AsSpan().CommonPrefixLength(now), z = 0, room = Math.Min(was.Length, now.Length) - a;
     // Typing the same letter twice looks the same in either place; the caret says which it was.
     var caret = Box.Document.Selection.StartPosition; if (now.Length > was.Length && a > caret - (now.Length - was.Length) && caret - (now.Length - was.Length) >= 0) { a = caret - (now.Length - was.Length); room = Math.Min(was.Length, now.Length) - a; }
@@ -100,8 +102,24 @@ partial class Draft : Grid {
     var gone = was[a..(was.Length - z)]; var come = now[a..(now.Length - z)];
     Text = now;
     Remember(a, gone, come, null);
-    After(a, gone, come);
+    After(a, gone, come); before = Selection;
   }
+  /// Windows may swap a word it takes for a mistake when one types the space after it, such as a British spelling. Nobody asked for that here, so the
+  /// writer's own word goes back. A spelling chosen from the menu is the writer's own act and stays. Null when nothing was swapped.
+  string? Corrected(string was, string now) {
+    if (composing || before.Length > 0 || before.At > was.Length || (DateTime.UtcNow - struck).TotalMilliseconds > 400) return null;
+    int at = before.At, come = Math.Min(Box.Document.Selection.StartPosition, now.Length), grown = now.Length - was.Length;
+    int a = was.AsSpan().CommonPrefixLength(now); if (a >= at || come == 0) return null;                          // only what is behind the caret can have been swapped
+    if (grown >= 1 && come == at + grown && now.AsSpan(0, at).SequenceEqual(was.AsSpan(0, at))) return null;
+    if (!was.AsSpan(at).SequenceEqual(now.AsSpan(come))) return null;                                              // and nothing after it
+    var word = was[a..at]; if (word.Contains('\n') || at - a > 40) return null;
+    var end = now[come - 1]; return char.IsLetterOrDigit(end) || at > 0 && was[at - 1] == end ? was : was.Insert(at, end.ToString());
+  }
+  void PutBack(string text) {
+    var now = Read(); int a = now.AsSpan().CommonPrefixLength(text), z = 0; while (z < Math.Min(now.Length, text.Length) - a && now[^(z + 1)] == text[^(z + 1)]) z++;
+    var end = Box.Document.Selection.StartPosition + text.Length - now.Length; Box.Document.GetRange(a, now.Length - z).SetText(TextSetOptions.None, text[a..(text.Length - z)].Replace('\n', '\r')); Box.Document.Selection.SetRange(end, end);
+  }
+  DateTime struck = DateTime.MinValue;
   void After(int at, string gone, string come) {
     marks = [.. marks.Select(m => m with { Range = Shift(m.Range, at, gone.Length, come.Length) ?? new(at, 0) }).Where(m => m.Range.Length > 0)];
     var r = new Span(at, come.Length);
@@ -174,6 +192,7 @@ partial class Draft : Grid {
   void Keys(object _, KeyRoutedEventArgs e) {
     bool Down(VirtualKey k) => InputKeyboardSource.GetKeyStateForCurrentThread(k).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
     bool ctrl = Down(VirtualKey.Control), shift = Down(VirtualKey.Shift), alt = Down(VirtualKey.Menu);
+    if (!ctrl && !alt && e.Key is not (VirtualKey.Back or VirtualKey.Delete or VirtualKey.Shift)) struck = DateTime.UtcNow; else if (e.Key != VirtualKey.Shift) struck = DateTime.MinValue;
     if (ctrl && !alt && e.Key == VirtualKey.Z) { if (shift) Redo(); else Undo(); e.Handled = true; }
     else if (ctrl && !alt && e.Key == VirtualKey.Y) { Redo(); e.Handled = true; }
     else if (alt && !ctrl && e.Key == VirtualKey.Back) { Undo(); e.Handled = true; }
@@ -287,7 +306,7 @@ partial class Draft : Grid {
     var p = new Thickness(Left, 0, Math.Max(0, ActualWidth - Left - Column), foot);
     if (Box.Padding != p) Box.Padding = p;
     paper.Clip = new RectangleGeometry { Rect = new(0, 0, ActualWidth, ActualHeight) };
-    Paint();
+    Paint(); Moved?.Invoke();
   }
   /// The sheet behind the words, moved along as they scroll.
   void Paint() {

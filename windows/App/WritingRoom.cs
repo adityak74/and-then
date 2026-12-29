@@ -87,7 +87,7 @@ partial class WritingRoom : Grid {
     else if (m.Prefs.Paper is "office" or "bluescreen" && !m.FocusMode) { last.Children.Add(statusPill); Status(); }
     Aside();
   }
-  static Border Pill(TextBlock t) { return new() { Child = t, Background = Ui.Theme("LayerOnAcrylicFillColorDefaultBrush"), CornerRadius = new(12), Padding = new(12, 1, 12, 2), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }; }
+  static Border Pill(TextBlock t) { return new() { Child = t, Background = Ui.Theme("SolidBackgroundFillColorBaseBrush"), CornerRadius = new(12), Padding = new(12, 1, 12, 2), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }; }
   void After20(string s) { var t = DispatcherQueue.CreateTimer(); t.Interval = TimeSpan.FromSeconds(12); t.IsRepeating = false; t.Tick += (_, _) => { if (m.StoryLine == s) { m.StoryLine = null; Foot(); } }; t.Start(); }
   void Status() {
     if (last.Children.FirstOrDefault() != statusPill || m.Draft.Where(m.Draft.Selection with { Length = 0 }) is not { } r) return; var d = m.Draft;
