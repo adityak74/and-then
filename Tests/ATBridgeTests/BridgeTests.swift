@@ -94,7 +94,8 @@ import ATCore
     // Replies to someone who has just left must not raise SIGPIPE.
     for _ in 0..<20 { let c = try Raw(h.socket); c.send(#"{"id":1,"method":"slow","params":{"seconds":0.01}}"#) }
     let t = Task { try await h.client.call("slow", agent: "a") }
-    #expect(await eventually { h.host.calls.last?.params.isEmpty == true })
+    // The twenty may still be arriving, in any order; this one and the very first are the ones without parameters.
+    #expect(await eventually { h.host.calls.filter { $0.params.isEmpty }.count == 2 })
     t.cancel()
     await #expect(throws: CancellationError.self) { try await t.value }
     _ = try await h.client.call("get_state", agent: "a")
