@@ -114,4 +114,8 @@ The thinking behind it is in [docs/DESIGN.md](docs/DESIGN.md). To release a vers
 
 [Klee One](https://github.com/fontworks-fonts/Klee) and Nanum Pen Script, under the SIL Open Font License. The dictionary is built from [Open English WordNet](https://en-word.net) (CC BY 4.0), derived from Princeton WordNet. Their licences ship inside the app.
 
+## Licence
+
+The code is under the [MIT licence](LICENSE). The And Then typeface and the app icon are not: they are copyright Aditya Karnam, all rights reserved. See [NOTICE.md](NOTICE.md).
+
 And Then is an independent project. It is not made or endorsed by Anthropic, OpenAI or Apple.
