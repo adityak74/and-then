@@ -12,7 +12,7 @@ static class Program {
     try {
       Core.Start();
       WinRT.ComWrappersSupport.InitializeComWrappers();
-      Application.Start(_ => {
+      Application.Start(__ => {
         SynchronizationContext.SetSynchronizationContext(new Microsoft.UI.Dispatching.DispatcherQueueSynchronizationContext(Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread()));
         _ = new App();
       });
