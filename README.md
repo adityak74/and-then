@@ -54,7 +54,7 @@ Beside the text, your story appears as a comic strip, a panel for each passage, 
 
 ![The drawer, listing unfinished pieces by their last line](docs/images/drawer.png)
 
-**Safe by habit.** Drafts are plain Markdown and Fountain files, saved a moment after you type, with snapshots you can go back to. Force-quit it mid-sentence and the sentence is still there. Sync through any cloud folder or Google Drive; if two devices disagree, you keep both versions.
+**Safe by habit.** Drafts are plain Markdown and Fountain files, saved a moment after you type, with snapshots you can go back to. Force-quit it mid-sentence and the sentence is still there. Click **Connect Google Drive** in Settings, or sync through any other cloud folder; if two devices disagree, you keep both versions.
 
 **Every script.** Arabic and Hebrew run right to left. Hindi, Thai, Chinese, Japanese and Korean are set in fonts that suit them, and the answers come back in the language you are writing in.
 
@@ -84,9 +84,9 @@ The first run is one question, "Where did you first write?", and then a blank pa
 
 **What leaves your Mac.** Your drafts stay on your Mac unless you turn on sync. When you use a lens, or a panel is drawn, the passage and some of the text around it go to the model you chose, under your own account. With a model on this Mac they go nowhere, unless you let Claude or Codex draw. Panels are drawn as you write while the strip is showing, and the story is read as you write; you can turn off either in Settings. The app runs your own signed-in command line tool and never sees your password or tokens. It has no accounts and no analytics.
 
-## Using a model on your Mac
+## Using a model on your Mac (experimental)
 
-Install [Ollama](https://ollama.com) and get a model, then choose **On This Mac** in **Settings › Assistant** and pick it. Any chat model works. [Qwen3-8B-Drama-Thinking](https://huggingface.co/FutureMa/Qwen3-8B-Drama-Thinking) is trained on dramatic scenes, and needs about 9 GB of disk space:
+This part is new and has had little use with real models, so expect rough edges. Install [Ollama](https://ollama.com) and get a model, then choose **On This Mac** in **Settings › Assistant** and pick it. Any chat model works. [Qwen3-8B-Drama-Thinking](https://huggingface.co/FutureMa/Qwen3-8B-Drama-Thinking) is trained on dramatic scenes, and needs about 9 GB of disk space:
 
 ```sh
 ollama pull hf.co/Sorawiz/Qwen3-8B-Drama-Thinking-Q8_0-GGUF
@@ -109,7 +109,8 @@ There is also a command line tool, and hooks that run your scripts when somethin
 This is an early version. It is good enough to write in, and these parts are not finished:
 
 - **Living Story** is new. It sometimes states as fact something the text only suggests; dismiss it and it stays dismissed.
-- **Connect Google Drive** has only been tested against a stand-in so far. A copy you build yourself asks for your own OAuth client ID, unless you set `ANDTHEN_GOOGLE_CLIENT` and `ANDTHEN_GOOGLE_SECRET` when you run `scripts/bundle.sh`. A synced folder works without any of it.
+- **Models on your Mac** are experimental. Tell us which ones work for you, and which do not.
+- **Google Drive** names each piece's folder with a code, not its title. A copy of the app you build yourself asks for your own OAuth client ID, unless you set `ANDTHEN_GOOGLE_CLIENT` and `ANDTHEN_GOOGLE_SECRET` when you run `scripts/bundle.sh`. A synced folder works without any of it.
 - Drawings sometimes get a face or a hand wrong. Draw the panel again.
 
 ## Build it yourself

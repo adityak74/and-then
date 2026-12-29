@@ -7,7 +7,7 @@ cd "${0:A:h}/.."
 scratch=.build
 if (( $# )) && [[ $1 != -* ]]; then scratch=$1; shift; fi
 app="dist/And Then.app"
-version=${ANDTHEN_VERSION:-0.1.0}
+version=${ANDTHEN_VERSION:-0.1.1}
 # The app's own Google key, for "Connect Google Drive". Without one, Settings asks each person for theirs. Never commit it.
 google_client=${ANDTHEN_GOOGLE_CLIENT:-} google_secret=${ANDTHEN_GOOGLE_SECRET:-}
 [[ $google_client$google_secret == [A-Za-z0-9._-]# ]] || { print -u2 "The Google key has characters it should not have."; exit 1; }
