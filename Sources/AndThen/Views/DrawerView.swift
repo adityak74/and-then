@@ -89,7 +89,7 @@ private struct PieceRow: View {
     Button("Continue Writing") { model.open(p.id, caret: piece.caret) }
     if piece.reels.count > 1 { Menu("Play as Reel") { ReelChoices(id: p.id, chapters: piece.reels.map { ($0.index, $0.title) }) } } else { Button("Play as Reel") { model.playReel(p.id, chapter: piece.reels.first?.index ?? 0) }.disabled(piece.reels.isEmpty) }
     Divider()
-    Button(p.finished ? "Mark as Unfinished" : "Mark as Finished") { withAnimation(Motion.room) { model.change(p.id) { $0.finished.toggle() } } }
+    Button(p.finished ? "Mark as Unfinished" : "Mark as Finished") { model.finish(p.id, !p.finished) }
     Button("Rename…", action: rename)
     Button("Show History…") { model.showing = .history(p) }
     Divider()

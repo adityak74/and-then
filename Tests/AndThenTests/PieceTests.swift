@@ -27,6 +27,27 @@ import Testing
     #expect(m.project?.title == p.title && m.project?.finished == true)
     m.rename("   "); #expect(m.project?.title == "Two lines")
   }
+  @Test func theEndPutsTheMarksAwayAndKeepsThem() throws {
+    defer { done() }
+    let id = try m.store.create(title: WorkKind.story.untitled, kind: .story, text: "Begun. Over.").id; m.open(id)
+    m.addNote(Note(author: "you", kind: .note, quote: "Over.", text: "Is it?")); m.marks()
+    #expect(m.editor.view.marks.count == 1 && m.untitled)
+    type(" Now."); m.finish(id, true)
+    #expect(m.editor.view.marks.isEmpty && m.openNotes.count == 1)
+    m.flush()
+    let p = try #require(m.store.projects().first); #expect(p.finished && p.ended != nil)
+    #expect(try m.store.text(of: id) == "Begun. Over. Now.")
+    m.rename("The Hook"); #expect(!m.untitled && m.project?.finished == true && m.project?.ended == p.ended)
+    m.finish(id, false)
+    #expect(try m.editor.view.marks.count == 1 && m.project?.finished == false && m.store.projects().first?.ended == nil)
+  }
+  @Test func saysWhenItWasBegunAndFinished() {
+    var c = Calendar(identifier: .gregorian); c.timeZone = TimeZone(identifier: "UTC")!
+    let l = Locale(identifier: "en_GB"), day = { (y: Int, m: Int, d: Int) in c.date(from: DateComponents(year: y, month: m, day: d, hour: 12))! }
+    #expect(Say.span(day(2026, 6, 3), day(2026, 12, 29), calendar: c, locale: l) == "Begun 3 June, finished 29 December")
+    #expect(Say.span(day(2025, 6, 3), day(2026, 1, 2), calendar: c, locale: l) == "Begun 3 June 2025, finished 2 January 2026")
+    #expect(Say.span(day(2026, 6, 3), day(2026, 6, 3), calendar: c, locale: l) == "Begun and finished 3 June")
+  }
   @Test func trashingTheOpenPieceTakesItsLastWordsAlong() throws {
     defer { done() }
     let id = try m.store.create(title: "One", kind: .story, text: "Begun.").id; m.open(id)

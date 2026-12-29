@@ -1,3 +1,4 @@
+import CoreImage
 import AVFoundation
 import Foundation
 import Testing
@@ -248,6 +249,16 @@ private func nap(_ seconds: Int) -> String { "sleep \(seconds).\(ProcessInfo.pro
     #expect(Words.font(for: "Последний паром", size: 40, bold: false).0.fontName == "Charter-Roman")
     #expect(Words.font(for: "Το τελευταίο πλοίο", size: 40, bold: false).0.fontName == "Charter-Roman")
     #expect(Words.font(for: "最後の船", size: 40, bold: false).0.fontName == "HiraMinProN-W3")
+  }
+  @Test func aFinishedPieceEndsWithoutAWaitingCaret() throws {
+    let dir = try CommandRunner.scratchFolder(); defer { try? FileManager.default.removeItem(at: dir) }
+    let panel = try ArtTests.fixture("ink"), ci = CIContext(), at = ReelRenderer.duration(panels: 1) - ReelRenderer.endTime
+    func shot(_ finished: Bool, _ t: Double) throws -> Data {
+      let i = try Reel(title: "T", chapter: "", panels: [panel], folder: dir, finished: finished).frame(at: at + t)
+      return try #require(ci.pngRepresentation(of: i, format: .RGBA8, colorSpace: PanelArt.space))
+    }
+    // 2.2 has the caret, 2.8 does not.
+    #expect(try shot(false, 2.2) != shot(false, 2.8)); #expect(try shot(true, 2.2) == shot(true, 2.8)); #expect(try shot(true, 2.8) != shot(false, 2.8))
   }
   @Test func writesAPlayableSilentFilm() async throws {
     let dir = try CommandRunner.scratchFolder(); defer { try? FileManager.default.removeItem(at: dir) }

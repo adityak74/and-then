@@ -258,6 +258,18 @@ struct Presence: Equatable { var name: String; var doing: String; var at = Date(
     change(id ?? project?.id) { $0.title = t }
     if id == nil || id == project?.id { window?.title = t }
   }
+  /// The end, or not yet. On the page the questions and the pencil marks go, and the empty frame closes.
+  func finish(_ id: String, _ on: Bool) {
+    withAnimation(Motion.room) {
+      change(id) { $0.finished = on; $0.ended = on ? Date() : nil }
+      guard project?.id == id, project?.finished == on else { return }
+      closeCard(); stopAsking(); leaving = nil; greeting = nil; marks()
+    }
+    guard on, project?.id == id, screen == .writing else { return }
+    editor.center(editor.length)
+    NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested, userInfo: [.announcement: "The end.", .priority: NSAccessibilityPriorityLevel.medium.rawValue])
+  }
+  var untitled: Bool { project.map { p in WorkKind.allCases.contains { p.title == $0.untitled } } ?? false }
   /// Changes metadata only, starting from what is on disk so two changes never overwrite each other.
   func change(_ id: String?, _ f: (inout Project) -> Void) {
     guard let id else { return }

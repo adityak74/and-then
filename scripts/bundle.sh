@@ -7,7 +7,7 @@ cd "${0:A:h}/.."
 scratch=.build
 if (( $# )) && [[ $1 != -* ]]; then scratch=$1; shift; fi
 app="dist/And Then.app"
-version=${ANDTHEN_VERSION:-0.1.2}
+version=${ANDTHEN_VERSION:-0.1.3}
 # A release is built with ANDTHEN_VERSION set. Only that copy looks for new versions by itself.
 released=${ANDTHEN_VERSION:+true}
 # The app's own Google key, for "Connect Google Drive". Without one, Settings asks each person for theirs. Never commit it.

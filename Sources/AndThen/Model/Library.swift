@@ -37,6 +37,14 @@ enum LastLine {
 }
 
 enum Say {
+  /// "Begun June 3, finished December 29", with years only when they differ.
+  static func span(_ begun: Date, _ ended: Date?, calendar c: Calendar = .current, locale: Locale = .current) -> String {
+    let years = c.component(.year, from: begun) != c.component(.year, from: ended ?? Date())
+    var f = Date.FormatStyle(locale: locale, calendar: c, timeZone: c.timeZone).day().month(.wide)
+    if years { f = f.year() }
+    guard let ended else { return "Begun \(begun.formatted(f))" }
+    return c.isDate(begun, inSameDayAs: ended) ? "Begun and finished \(ended.formatted(f))" : "Begun \(begun.formatted(f)), finished \(ended.formatted(f))"
+  }
   static func words(_ n: Int) -> String { n == 1 ? "1 word" : "\(n.formatted()) words" }
   static func left(_ d: Date, now: Date = Date()) -> String {
     let c = Calendar.current

@@ -76,7 +76,7 @@ struct PageView: View {
       VStack(spacing: 8) {
         Spacer()
         if model.needs != nil { NeedsCard().transition(Motion.enter(.scale(scale: 0.95, anchor: .bottom))) }
-        if model.leaving != nil { NextField() } else if !model.focusMode, model.prefs.step == .done || model.prefs.step == .eyes { LensBar().opacity(model.typing && model.asking == nil ? 0 : 1) }
+        if model.leaving != nil { NextField() } else if model.project?.finished == true, model.asking == nil { if !model.focusMode { EndBar().opacity(model.typing ? 0 : 1).transition(.opacity) } } else if !model.focusMode, model.prefs.step == .done || model.prefs.step == .eyes { LensBar().opacity(model.typing && model.asking == nil ? 0 : 1) }
         if paper.hasStatusLine, !model.focusMode { StatusLine() } else { FootLine().frame(height: 22).padding(.bottom, 4) }
       }.frame(maxWidth: .infinity)
     }
@@ -157,6 +157,8 @@ private struct Aside: View {
         line("What happened today that you’d tell a friend?", y: g.caret.minY - g.scrollY - spec.line * 1.15)
       } else if let t = model.greeting, g.caret.maxY + spec.line >= g.textEnd {
         line("And then: \(t)", y: g.textEnd - g.scrollY + spec.line * 0.35)
+      } else if model.project?.finished == true, model.editor.length > 0, !model.prefs.stripOn || model.focusMode || model.side == .story {
+        line("The end.", y: g.textEnd - g.scrollY + spec.line * 0.35)      // the frame that says so is out of sight
       }
     }.allowsHitTesting(false)
   }
@@ -176,6 +178,19 @@ private struct NextField: View {
       Button(text.isEmpty ? "Skip" : "Leave It") { model.leaveLine(text) }.buttonStyle(InGlass()).control("next.done", text.isEmpty ? "Go back without a line" : "Keep the line and go back")
     }.font(.body).padding(.leading, 18).padding(.trailing, 6).frame(width: 440, height: 40).floating(Capsule()).padding(.horizontal, 12)
       .onAppear { focused = true }
+  }
+}
+/// A finished piece asks for nothing, except a name if it never got one.
+private struct EndBar: View {
+  @Environment(AppModel.self) private var model
+  @State private var text = ""
+  var body: some View {
+    HStack(spacing: 10) {
+      if model.untitled {
+        TextField("What is it called?", text: $text).textFieldStyle(.plain).frame(width: 260).onSubmit { model.rename(text); model.focusText() }.onExitCommand { text = ""; model.focusText() }.accessibilityIdentifier("end.title")
+      }
+      Button("Keep Writing") { if let p = model.project { model.finish(p.id, false); model.focusText() } }.buttonStyle(InGlass()).control("end.reopen", "Mark as unfinished and keep writing")
+    }.font(.body).padding(.leading, model.untitled ? 18 : 6).padding(.trailing, 6).frame(height: 40).floating(Capsule()).padding(.horizontal, 12)
   }
 }
 /// What drawing needs, in plain words, only when it is first wanted.

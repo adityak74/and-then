@@ -98,7 +98,7 @@ import UniformTypeIdentifiers
     func field(_ v: NSView) -> NSTextField? { if let f = v as? NSTextField, f.isEditable, f.placeholderString == "Title" { return f }; for s in v.subviews { if let f = field(s) { return f } }; return nil }
     if let f = window.contentView?.superview.flatMap(field) { window.makeFirstResponder(f); f.selectText(nil) }
   }
-  @objc func finish(_ s: Any?) { if let p = model.project { model.change(p.id) { $0.finished.toggle() } } }
+  @objc func finish(_ s: Any?) { if let p = model.project { model.finish(p.id, !p.finished) } }
   @objc func trash(_ s: Any?) { model.confirmTrash() }
   @objc func showTrash(_ s: Any?) { model.showing = .trash }
   @objc func history(_ s: Any?) { if let p = model.project { model.flush(); model.showing = .history(p) } }
