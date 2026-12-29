@@ -15,7 +15,9 @@
   <img src="https://img.shields.io/badge/macOS-14%2B-black" alt="macOS 14 or later">
 </p>
 
-![The writing window: a story on the left, a card showing the same moment through the mother's eyes, and a comic panel of the scene on the right](docs/images/lens.png)
+![And Then in use: a line is typed, a card shows the scene through the mother's eyes, the scene is drawn as a comic panel, a fact check finds a wrong date, Claude Code suggests the correction and it is accepted, the page changes through five looks, and the drawer lists the unfinished pieces](docs/images/demo.gif)
+
+<p align="center"><sub>Recorded in the app. The answers and drawings are real ones from Claude, replayed without the wait: a card usually takes seconds, a fact check or a panel up to a few minutes.</sub></p>
 
 Most writing tools with AI race you to the end of the paragraph. And Then does the opposite. You write; it reads along. Ask for another point of view, a fact check or a question, and the answer comes on a card that goes away again. Nothing is ever typed into your draft for you.
 
@@ -34,6 +36,8 @@ Beside the text, your story appears as a comic strip, a panel for each passage, 
 | ⌘5 | Where a first reader leaned in, and where they drifted |
 | ⌘K | Ask anything |
 | ⌘D | Look up a word, offline |
+
+![The writing window: a story on the left, a card showing the same moment through the mother's eyes, and a comic panel of the scene on the right](docs/images/lens.png)
 
 **The strip.** Panels are drawn from what is on the page, never from what might come next, in six styles. A chapter with panels can play as a short vertical film.
 
