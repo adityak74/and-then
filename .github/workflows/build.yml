@@ -20,7 +20,8 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
-      - run: scripts/test.sh
+      # One at a time: the runner has few cores, and tests with time limits starve each other.
+      - run: scripts/test.sh --no-parallel
 
   dmg:
     runs-on: macos-26

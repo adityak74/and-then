@@ -88,6 +88,7 @@ final class Tool {
     process.standardInput = stdin; process.standardOutput = stdout; process.standardError = stderr
     try process.run()
     let p = process
+    _ = fcntl(stdin.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)   // a tool that has gone fails its test, not the whole run
     DispatchQueue.global().asyncAfter(deadline: .now() + 25) { if p.isRunning { p.terminate() } }   // a hang fails instead of blocking the run
     reader = LineReader(fd: stdout.fileHandleForReading.fileDescriptor)
   }
