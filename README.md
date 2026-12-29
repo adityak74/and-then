@@ -5,6 +5,7 @@
 <p align="center"><b>A Mac writing app that listens.</b><br>It never finishes your sentence. It asks what happens next, and draws what you wrote.</p>
 <p align="center">
   <a href="https://github.com/adityak74/and-then/releases/latest/download/And-Then.dmg"><b>Download for macOS</b></a>
+  &nbsp;·&nbsp; <a href="https://adityakarnam.com/and-then/">See it in action</a>
   &nbsp;·&nbsp; <a href="#using-it">Using it</a>
   &nbsp;·&nbsp; <a href="docs/AGENTS-GUIDE.md">For agents</a>
   &nbsp;·&nbsp; <a href="#build-it-yourself">Build it</a>
