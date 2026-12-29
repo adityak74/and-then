@@ -1,19 +1,30 @@
 import Foundation
 import ATCore
 import ATBridge
-
+#if os(Windows)
+import CWin
+cw_binary_stdio()
+#else
 signal(SIGPIPE, SIG_IGN)
+#endif
 let client = BridgeClient()
 let named = ProcessInfo.processInfo.environment["ANDTHEN_AGENT"] ?? ""
 let args = Array(CommandLine.arguments.dropFirst())
 
 func quit(_ why: String, code: Int32 = 1) -> Never { FileHandle.standardError.write(Data((why + "\n").utf8)); exit(code) }
+func put(_ p: UnsafeRawPointer, _ n: Int) -> Int {
+  #if os(Windows)
+  Int(cw_write(1, p, Int32(n)))
+  #else
+  write(1, p, n)
+  #endif
+}
 func show(_ object: [String: Any]) {
   guard var d = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys, .withoutEscapingSlashes]) else { quit("The answer could not be shown.") }
   d.append(10)
   let ok = d.withUnsafeBytes { p in   // a closed pipe ends us quietly
     var n = 0
-    while n < p.count { let w = write(1, p.baseAddress! + n, p.count - n); if w <= 0 { return false }; n += w }
+    while n < p.count { let w = put(p.baseAddress! + n, p.count - n); if w <= 0 { return false }; n += w }
     return true
   }
   if !ok { exit(0) }

@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(FoundationXML)
+import FoundationXML
+#endif
 import ATCore
 
 /// Only plain shapes get through: known elements and attributes, references inside the same fragment, sane numbers.

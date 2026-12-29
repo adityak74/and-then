@@ -1,7 +1,11 @@
 import Foundation
 import ATCore
+#if os(Windows)
+import CWin
+#endif
 
 /// Runs `hooks/<event name>` with the event as JSON on stdin. Returns at once; hooks run in the background, four at a time.
+/// On Windows the file is `<event name>.exe`, `.cmd` or `.bat`.
 /// Only a regular executable file that belongs to the user, and that nobody else can change, is run.
 public final class HookRunner: @unchecked Sendable {
   private let folder: URL, timeout: Double
@@ -16,12 +20,33 @@ public final class HookRunner: @unchecked Sendable {
   public func fire(_ event: AgentEvent) {
     guard queue.operationCount < 64 else { return }
     queue.addOperation { [self] in
+      #if os(Windows)
+      guard let problem = run(event) else { return }
+      NSLog("And Then hook \(event.name.rawValue): \(problem)")
+      #else
       let path = folder.appendingPathComponent(event.name.rawValue).path
       guard let problem = run(path, event) else { return }
       NSLog("And Then hook %@: %@", event.name.rawValue, problem)
+      #endif
     }
   }
 
+  #if os(Windows)
+  /// nil when there is no hook or it went well.
+  private func run(_ event: AgentEvent) -> String? {
+    guard let hook = ["exe", "cmd", "bat"].map({ folder.appendingPathComponent("\(event.name.rawValue).\($0)") }).first(where: { Win.kind($0) != .missing }) else { return nil }
+    guard Win.kind(hook) == .file else { return "not run, because it is not a regular file" }
+    guard let json = Wire.line(["event": event.name.rawValue, "payload": event.payload]) else { return "could not write the event" }
+    var env = ProcessInfo.processInfo.environment
+    Win.set("ANDTHEN_EVENT", event.name.rawValue, in: &env)
+    let path = Win.path(hook), start = hook.pathExtension == "exe" ? (hook, "\"\(path)\"") : Win.prompt("\"\(path)\"")
+    do {
+      let r = try Win.Command(start.0, line: start.1, environment: env, folder: folder).finish(json, timeout: timeout)
+      if r.late { return "stopped after \(Int(timeout)) seconds" }
+      return r.status == 0 ? nil : "ended with exit code \(r.status)"
+    } catch { return "not run: \(error.localizedDescription)" }
+  }
+  #else
   /// nil when there is no hook or it went well.
   private func run(_ path: String, _ event: AgentEvent) -> String? {
     var i = stat()
@@ -73,4 +98,5 @@ public final class HookRunner: @unchecked Sendable {
     if asked { kill(-pid, SIGKILL); return "stopped after \(Int(timeout)) seconds" }
     return status == 0 ? nil : "ended with \(status & 0x7f == 0 ? "exit code \((status >> 8) & 0xff)" : "signal \(status & 0x7f)")"
   }
+  #endif
 }

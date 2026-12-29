@@ -1,5 +1,8 @@
 import ATCore
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 
 /// The library in an "And Then" folder on Google Drive, through the Drive v3 REST API. With the drive.file scope it sees only its own files.
 public final class DriveRemote: RemoteStore, @unchecked Sendable {

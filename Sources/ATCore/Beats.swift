@@ -237,10 +237,14 @@ public enum Beats {
       return result
     }
     private static func count(_ s: String) -> Int {
+      #if os(Windows)
+      return Win.pieces(s as NSString, .words).count
+      #else
       let s = s as NSString
       var n = 0
       s.enumerateSubstrings(in: NSRange(location: 0, length: s.length), options: [.byWords, .substringNotRequired]) { _, _, _, _ in n += 1 }
       return n
+      #endif
     }
   }
 

@@ -54,7 +54,7 @@ public final class Studio: StudioServing {
         let have = try await local.list()
         if have.isEmpty { return (false, "Ollama has no models yet. Get one in Terminal, for example with “ollama pull qwen3:8b”.") }
         if s.model.isEmpty { return (false, "Choose a model.") }
-        return have.contains { $0.name == s.model } ? (true, "Ready. Your writing stays on this Mac\(s.artist == nil || s.artist == .local ? "." : ", except what is drawn.")") : (false, "“\(s.model)” is not on this Mac. Choose another model.")
+        return have.contains { $0.name == s.model } ? (true, "Ready. Your writing stays on \(Machine.this)\(s.artist == nil || s.artist == .local ? "." : ", except what is drawn.")") : (false, "“\(s.model)” is not on \(Machine.this). Choose another model.")
       } catch let e as ATError { return (false, e.message) } catch { return (false, "Ollama did not answer. Quit it, open it again, then try again.") }
     }
     if s.provider == .custom {

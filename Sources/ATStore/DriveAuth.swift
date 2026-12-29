@@ -1,6 +1,13 @@
 import ATCore
+#if os(Windows)
+import CWin
+#else
 import CryptoKit
+#endif
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 
 /// Where Google lives. Tests point this at a fake.
 public struct GoogleEndpoints: Sendable {
@@ -136,11 +143,15 @@ public final class DriveAuth: @unchecked Sendable {
     return r
   }
   private static func random() throws -> String {
+    #if os(Windows)
+    guard let bytes = Win.random(32) else { throw ATError("Could not start a secure sign-in.") }
+    #else
     var bytes = [UInt8](repeating: 0, count: 32)
     guard SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes) == errSecSuccess else { throw ATError("Could not start a secure sign-in.") }
+    #endif
     return base64URL(Data(bytes))
   }
-  static func challenge(_ verifier: String) -> String { base64URL(Data(SHA256.hash(data: Data(verifier.utf8)))) }
+  static func challenge(_ verifier: String) -> String { base64URL(Data(Files.sha256(Data(verifier.utf8)))) }
   private static func base64URL(_ d: Data) -> String {
     d.base64EncodedString().replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
   }
@@ -153,6 +164,25 @@ private final class Loopback: @unchecked Sendable {
   private let lock = NSLock()
   private var cancelled = false
 
+  #if os(Windows)
+  init() throws {
+    var port: UInt16 = 0
+    fd = cw_listen_loopback(&port)
+    address = "http://127.0.0.1:\(port)"
+    if fd < 0 { throw ATError("Could not open a local address for the Google sign-in.") }
+  }
+  deinit { cw_close(fd) }
+  /// The next browser to call, waiting a fifth of a second at most.
+  private func next() -> Int32? {
+    let client = cw_accept(fd, 200)
+    guard client >= 0 else { return nil }
+    cw_timeout(client, 1, 1)
+    return client
+  }
+  private static func close(_ s: Int32) { cw_close(s) }
+  private static func recv(_ s: Int32, _ b: inout [UInt8]) -> Int { Int(cw_read(s, &b, Int32(b.count))) }
+  private static func send(_ s: Int32, _ b: [UInt8]) { _ = cw_write(s, b, Int32(b.count)) }
+  #else
   init() throws {
     fd = socket(AF_INET, SOCK_STREAM, 0)
     var a = sockaddr_in()
@@ -163,9 +193,24 @@ private final class Loopback: @unchecked Sendable {
       $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { fd >= 0 && bind(fd, $0, size) == 0 && listen(fd, 8) == 0 && getsockname(fd, $0, &size) == 0 }
     }
     address = "http://127.0.0.1:\(UInt16(bigEndian: a.sin_port))"
-    if !ok { if fd >= 0 { close(fd) }; throw ATError("Could not open a local address for the Google sign-in.") }
+    if !ok { if fd >= 0 { Darwin.close(fd) }; throw ATError("Could not open a local address for the Google sign-in.") }
   }
-  deinit { close(fd) }
+  deinit { Darwin.close(fd) }
+  /// The next browser to call, waiting a fifth of a second at most.
+  private func next() -> Int32? {
+    var p = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
+    guard poll(&p, 1, 200) > 0 else { return nil }
+    let client = accept(fd, nil, nil)
+    guard client >= 0 else { return nil }
+    var on: Int32 = 1, patience = timeval(tv_sec: 1, tv_usec: 0)
+    setsockopt(client, SOL_SOCKET, SO_NOSIGPIPE, &on, socklen_t(MemoryLayout<Int32>.size))
+    setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, &patience, socklen_t(MemoryLayout<timeval>.size))
+    return client
+  }
+  private static func close(_ s: Int32) { Darwin.close(s) }
+  private static func recv(_ s: Int32, _ b: inout [UInt8]) -> Int { Darwin.recv(s, &b, b.count, 0) }
+  private static func send(_ s: Int32, _ b: [UInt8]) { _ = Darwin.send(s, b, b.count, 0) }
+  #endif
 
   /// What Google sent back: the code, and the folder if one was asked for.
   func answer(state: String, timeout: TimeInterval) async throws -> [String: String] {
@@ -179,17 +224,11 @@ private final class Loopback: @unchecked Sendable {
   private func wait(_ state: String, _ deadline: Date) throws -> [String: String] {
     while Date() < deadline {
       if lock.withLock({ cancelled }) { throw CancellationError() }
-      var p = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
-      guard poll(&p, 1, 200) > 0 else { continue }
-      let client = accept(fd, nil, nil)
-      guard client >= 0 else { continue }
-      defer { close(client) }
-      var on: Int32 = 1, patience = timeval(tv_sec: 1, tv_usec: 0)
-      setsockopt(client, SOL_SOCKET, SO_NOSIGPIPE, &on, socklen_t(MemoryLayout<Int32>.size))
-      setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, &patience, socklen_t(MemoryLayout<timeval>.size))
+      guard let client = next() else { continue }
+      defer { Self.close(client) }
       var request = Data(), buffer = [UInt8](repeating: 0, count: 4096)
       while request.count < 16_384, request.range(of: Data("\r\n".utf8)) == nil {
-        let n = recv(client, &buffer, buffer.count, 0)
+        let n = Self.recv(client, &buffer)
         if n <= 0 { break }
         request.append(contentsOf: buffer[..<n])
       }
@@ -208,6 +247,6 @@ private final class Loopback: @unchecked Sendable {
   private func reply(_ client: Int32, _ status: String, _ text: String) {
     let body = "<!doctype html><meta charset=utf-8><title>And Then</title><body style=\"font:20px Charter,Georgia,serif;margin:20vh auto;max-width:30em\">\(text)"
     let bytes = Array("HTTP/1.1 \(status)\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: \(body.utf8.count)\r\nConnection: close\r\n\r\n\(body)".utf8)
-    _ = send(client, bytes, bytes.count, 0)
+    Self.send(client, bytes)
   }
 }

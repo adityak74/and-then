@@ -7,8 +7,13 @@ struct ModelClient: Sendable {
   let settings: ModelSettings
   var local = LocalModels()
   var name: String { Self.name(settings.provider) }
-  static func name(_ p: ModelSettings.Provider) -> String { p == .claude ? "Claude" : p == .codex ? "Codex" : p == .local ? "The model on this Mac" : "Your command" }
+  static func name(_ p: ModelSettings.Provider) -> String { p == .claude ? "Claude" : p == .codex ? "Codex" : p == .local ? "The model on \(Machine.this)" : "Your command" }
+  #if os(Windows)
+  static let getCodex = "npm install -g @openai/codex"
+  #else
+  static let getCodex = "brew install codex"
   private var zsh: URL { URL(fileURLWithPath: "/bin/zsh") }
+  #endif
 
   func ask(system: String, prompt: String, schema: String, web: Bool = false, timeout: TimeInterval) async throws -> Answer {
     do {
@@ -32,7 +37,7 @@ struct ModelClient: Sendable {
     let cmd = settings.provider == .codex ? "codex" : "claude"
     guard let exe = await CommandRunner.find(cmd) else {
       throw ATError(settings.provider == .codex
-        ? "Codex is not installed. Install it with “brew install codex”, run “codex” once in Terminal to sign in, then try again."
+        ? "Codex is not installed. Install it with “\(Self.getCodex)”, run “codex” once in Terminal to sign in, then try again."
         : "Claude Code is not installed. Get it from claude.com/claude-code, run “claude” once in Terminal to sign in, then try again.")
     }
     return exe
@@ -80,7 +85,11 @@ struct ModelClient: Sendable {
       throw ATError("No command is set. Add one in Settings: it gets the question as input and prints JSON.")
     }
     let input = "\(system)\n\n\(prompt)\n\nReply with one JSON object and nothing else. It must fit this JSON schema:\n\(schema)\n"
+    #if os(Windows)
+    let r = try await CommandRunner.run(prompt: settings.customCommand, stdin: Data(input.utf8), environment: CommandRunner.environment(), timeout: timeout)
+    #else
     let r = try await CommandRunner.run(zsh, ["-lc", settings.customCommand], stdin: Data(input.utf8), environment: CommandRunner.environment(), timeout: timeout)
+    #endif
     if r.status == 0, let j = Self.extractJSON(r.output, keys: Self.required(schema)) { return Answer(json: j) }
     throw Self.explain(.custom, r.errors + "\n" + r.output, model: "", failed: r.status != 0)
   }
@@ -141,7 +150,7 @@ struct ModelClient: Sendable {
       return ATError("\(who) could not be reached. Check the internet connection, then try again.")
     }
     if p == .custom, failed {
-      if has("command not found") { return ATError("Your command was not found. Check it in Settings.") }
+      if has("command not found", "is not recognized as an internal") { return ATError("Your command was not found. Check it in Settings.") }
       return ATError("Your command stopped with an error. Run it in Terminal to see why, then check it in Settings.")
     }
     return ATError("\(who) gave an answer that could not be read. Try again.")

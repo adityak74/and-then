@@ -1,3 +1,4 @@
+#if os(macOS)
 import AVFoundation
 import AppKit
 import CoreImage
@@ -238,3 +239,4 @@ enum Words {
     return (f, script == "la" || script == "gr" ? nil : script == "zh" && text.unicodeScalars.contains(where: { "這個們說來時後對開關門見長風".unicodeScalars.contains($0) }) ? "zh-Hant" : script)
   }
 }
+#endif

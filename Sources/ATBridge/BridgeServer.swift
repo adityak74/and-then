@@ -1,5 +1,8 @@
 import Foundation
 import ATCore
+#if os(Windows)
+import CWin
+#endif
 
 /// Lets agents on this Mac talk to the running app: a Unix socket only this user can open, one JSON object per line.
 /// Serves `wait_for_event` itself; everything else goes to the host. Holds the host strongly until `stop()`.
@@ -8,15 +11,71 @@ public final class BridgeServer: @unchecked Sendable {
   private let bus = EventBus()
   private let queue = DispatchQueue(label: "andthen.bridge.accept")
   private let lock = NSLock()
+  #if os(Windows)
+  private var listener: Int32?, lockHandle = -1
+  #else
   private var source: DispatchSourceRead?
   private var lockFD: Int32 = -1
   private var inode: ino_t = 0
+  #endif
   private var clients: [ObjectIdentifier: Connection] = [:]
   static let maxClients = 64
 
   public init(socket: URL = ATPaths.socket, host: AgentHost) { socketURL = socket; self.host = host }
   deinit { stop() }
 
+  #if os(Windows)
+  private var isOpen: Bool { listener != nil }
+  /// Throws a plain sentence when another running copy already owns the socket. A socket left by a crash is replaced.
+  public func start() throws {
+    lock.lock(); defer { lock.unlock() }
+    guard listener == nil else { return }
+    let path = try Wire.path(socketURL)
+    try FileManager.default.createDirectory(at: socketURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+    // The lock file, not the socket, says who is alive: Windows lets go of it however the app ends.
+    let guardian = Win.wide(path + ".lock", cw_lock_file)
+    let taken = ATError("Another copy of And Then is already listening for agents. Quit it, then reopen this one.")
+    guard guardian >= 0 else { throw taken }
+    var ready = false
+    defer { if !ready { cw_unlock_file(guardian) } }
+    switch Win.kind(socketURL) {
+    case .missing: break
+    case .other, .unreadable:
+      let probe = try Wire.connect(socketURL)
+      if probe.fd >= 0 { Wire.close(probe.fd); throw taken }
+      _ = Win.wide(path, cw_free_name)
+    default: throw ATError("Agents cannot connect: \(path) is not a socket. Move that file away and reopen And Then.")
+    }
+    // The folder is inside the person's own profile, which Windows keeps closed to other users.
+    let fd = cw_listen_local(path, 128)
+    guard fd >= 0 else { throw ATError("Agents cannot connect: the socket at \(path) could not be opened (Windows error \(cw_error())).") }
+    lockHandle = guardian; listener = fd; ready = true
+    let t = Thread { [weak self] in
+      while true {
+        let c = cw_accept(fd, 250)
+        guard let self, self.lock.withLock({ self.listener == fd }) else { if c >= 0 { Wire.close(c) }; break }
+        if c >= 0 { Wire.timeouts(c, read: nil, write: 10); self.welcome(c) } else if c == -1 { usleep(100_000) }
+      }
+      Wire.close(fd)
+    }
+    t.name = "And Then agents"
+    t.start()
+  }
+  private func usleep(_ us: UInt32) { Thread.sleep(forTimeInterval: Double(us) / 1_000_000) }
+
+  public func stop() {
+    lock.lock()
+    guard listener != nil else { return lock.unlock() }
+    listener = nil
+    let open = Array(clients.values)
+    clients = [:]
+    if let p = try? Wire.path(socketURL) { _ = Win.wide(p, cw_free_name) }
+    cw_unlock_file(lockHandle); lockHandle = -1
+    lock.unlock()
+    open.forEach { $0.hangUp() }
+  }
+  #else
+  private var isOpen: Bool { source != nil }
   /// Throws a plain sentence when another running copy already owns the socket. A socket left by a crash is replaced.
   public func start() throws {
     lock.lock(); defer { lock.unlock() }
@@ -36,7 +95,7 @@ public final class BridgeServer: @unchecked Sendable {
     if lstat(path, &info) == 0 {
       guard info.st_mode & S_IFMT == S_IFSOCK else { throw ATError("Agents cannot connect: \(path) is not a socket. Move that file away and reopen And Then.") }
       let probe = try Wire.connect(socketURL)
-      if probe.fd >= 0 { close(probe.fd); throw taken }
+      if probe.fd >= 0 { Darwin.close(probe.fd); throw taken }
       unlink(path)
     }
 
@@ -72,11 +131,13 @@ public final class BridgeServer: @unchecked Sendable {
     s.cancel()
     open.forEach { $0.hangUp() }
   }
+  #endif
 
   public func emit(_ event: AgentEvent) { bus.emit(event) }
   /// Agents listening for `writer.asked`, by display name: the ones the writer can ask from inside the app.
   public var listeningAgents: [String] { bus.listeners.names }
 
+  #if !os(Windows)
   private func failure() -> ATError { ATError("Agents cannot connect: the socket at \(socketURL.path) could not be opened (\(String(cString: strerror(errno)))).") }
 
   private func accept(_ listener: Int32) {
@@ -91,16 +152,20 @@ public final class BridgeServer: @unchecked Sendable {
       Wire.setTimeout(fd, SO_SNDTIMEO, seconds: 10)
       var uid = uid_t.max, gid = gid_t.max
       guard getpeereid(fd, &uid, &gid) == 0, uid == getuid() else { close(fd); continue }
-      let c = Connection(fd: fd, host: host, bus: bus)
-      lock.lock()
-      let room = source != nil && clients.count < Self.maxClients
-      if room { clients[ObjectIdentifier(c)] = c }
-      lock.unlock()
-      guard room else { c.refuse("Too many agents are connected to And Then. Close one and try again."); continue }
-      c.run { [weak self] c in
-        guard let self else { return }
-        self.lock.lock(); self.clients[ObjectIdentifier(c)] = nil; self.lock.unlock()
-      }
+      welcome(fd)
+    }
+  }
+  #endif
+  private func welcome(_ fd: Int32) {
+    let c = Connection(fd: fd, host: host, bus: bus)
+    lock.lock()
+    let room = isOpen && clients.count < Self.maxClients
+    if room { clients[ObjectIdentifier(c)] = c }
+    lock.unlock()
+    guard room else { return c.refuse("Too many agents are connected to And Then. Close one and try again.") }
+    c.run { [weak self] c in
+      guard let self else { return }
+      self.lock.lock(); self.clients[ObjectIdentifier(c)] = nil; self.lock.unlock()
     }
   }
 }
@@ -115,14 +180,14 @@ private final class Connection: @unchecked Sendable {
   private var gone = false
 
   init(fd: Int32, host: AgentHost, bus: EventBus) { self.fd = fd; self.host = host; self.bus = bus }
-  deinit { close(fd) }
+  deinit { Wire.close(fd) }
 
   func hangUp() {
     lock.lock()
     gone = true
     let running = Array(tasks.values)
     lock.unlock()
-    shutdown(fd, SHUT_RDWR)
+    Wire.hangUp(fd)
     running.forEach { $0.cancel() }
   }
   func refuse(_ why: String) { writes.async { self.send(["id": NSNull(), "error": why]) } }
@@ -139,9 +204,13 @@ private final class Connection: @unchecked Sendable {
       }
       // End of input may be `echo ... | nc -U` waiting for its answer, or a client that has gone. Only the latter hangs up on POLLOUT.
       while running > 0, reader.failure == 0 {
+        #if os(Windows)
+        if cw_gone(fd) != 0 { break }
+        #else
         var p = pollfd(fd: fd, events: Int16(POLLOUT), revents: 0)
         if poll(&p, 1, 0) > 0, Int32(p.revents) & (POLLHUP | POLLERR | POLLNVAL) != 0 { break }
-        usleep(50_000)
+        #endif
+        Thread.sleep(forTimeInterval: 0.05)
       }
       writes.sync {}
       hangUp()
@@ -188,7 +257,7 @@ private final class Connection: @unchecked Sendable {
   private func send(_ reply: [String: Any]) {
     var d = Wire.line(reply) ?? Wire.line(["id": reply["id"] ?? NSNull(), "error": "And Then produced an answer that could not be sent. This is a bug in the app."])!
     if d.count > Wire.maxMessage { d = Wire.line(["id": reply["id"] ?? NSNull(), "error": "The answer is larger than \(Wire.maxMessage >> 20) MB. Ask for less, for example one chapter."])! }
-    if !Wire.writeAll(fd, d) { shutdown(fd, SHUT_RDWR) }
+    if !Wire.writeAll(fd, d) { Wire.hangUp(fd) }
   }
 
   private func waitForEvent(_ p: [String: Any], _ agent: String) async throws -> [String: Any] {

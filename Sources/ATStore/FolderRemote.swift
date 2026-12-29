@@ -5,11 +5,24 @@ import Foundation
 public struct FolderRemote: RemoteStore {
   public let folder: URL
   public init(folder: URL) { self.folder = folder }
-  public var name: String { (folder.path as NSString).abbreviatingWithTildeInPath }
+  public var name: String {
+    #if os(Windows)
+    Win.path(folder)
+    #else
+    (folder.path as NSString).abbreviatingWithTildeInPath
+    #endif
+  }
 
   /// An "And Then" folder inside each cloud folder on this Mac. It is created on the first sync.
   public static func suggestions() -> [(label: String, url: URL)] { suggestions(home: FileManager.default.homeDirectoryForCurrentUser) }
   static func suggestions(home: URL) -> [(label: String, url: URL)] {
+    #if os(Windows)
+    // Google Drive for desktop is a drive letter of its own unless it was set to mirror files into the home folder.
+    var found: [(String, URL)] = "DEFGHIJKLMNOPQRSTUVWXYZ".map { ("Google Drive", URL(fileURLWithPath: "\($0):/My Drive", isDirectory: true)) }
+    found.append(("Google Drive", home.appendingPathComponent("My Drive")))
+    found += Files.children(home).filter { $0 == "OneDrive" || $0.hasPrefix("OneDrive - ") }.map { ($0, home.appendingPathComponent($0)) }
+    found += [("Dropbox", home.appendingPathComponent("Dropbox")), ("iCloud Drive", home.appendingPathComponent("iCloudDrive"))]
+    #else
     let cloud = home.appendingPathComponent("Library/CloudStorage")
     var found: [(String, URL)] = Files.children(cloud).compactMap { name in
       let url = cloud.appendingPathComponent(name)
@@ -18,6 +31,7 @@ public struct FolderRemote: RemoteStore {
     }
     found.append(("iCloud Drive", home.appendingPathComponent("Library/Mobile Documents/com~apple~CloudDocs")))
     if !found.contains(where: { $0.0 == "Dropbox" }) { found.append(("Dropbox", home.appendingPathComponent("Dropbox"))) }
+    #endif
     return found.filter { var dir: ObjCBool = false; return FileManager.default.fileExists(atPath: $0.1.path, isDirectory: &dir) && dir.boolValue }
       .map { (label: $0.0, url: $0.1.appendingPathComponent("And Then", isDirectory: true)) }
   }
@@ -34,9 +48,8 @@ public struct FolderRemote: RemoteStore {
     let copies = Files.isFolder(readable) ? Files.children(readable).filter(Files.isID).map { "Readable/\($0)" } : []
     var result: [String: String] = [:]
     for path in SyncPath.all(in: folder) + copies {
-      var info = stat()
       let url = folder.appendingPathComponent(path)
-      if lstat(url.path, &info) == 0, info.st_mode & S_IFMT == S_IFREG { result[path] = Files.hash(try Data(contentsOf: url)) }
+      if Files.kind(url) == .file { result[path] = Files.hash(try Data(contentsOf: url)) }
     }
     return result
   }

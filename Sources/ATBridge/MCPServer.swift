@@ -1,6 +1,8 @@
 import Foundation
+#if canImport(ImageIO)
 import ImageIO
 import UniformTypeIdentifiers
+#endif
 import ATCore
 
 /// MCP over stdio. Serves both the stateless protocol (2026-07-28: version and client in each request's `_meta`,
@@ -180,6 +182,11 @@ public final class MCPServer: @unchecked Sendable {
 
   /// The PNG itself, or a smaller one when models would refuse its size.
   static func picture(_ path: String) -> Data? {
+    #if os(Windows)
+    // The app already saves its picture small enough; anything larger is not worth sending.
+    guard let d = FileManager.default.contents(atPath: path), d.count <= 3_000_000, d.starts(with: [0x89, 0x50, 0x4E, 0x47]) else { return nil }
+    return d
+    #else
     guard let d = FileManager.default.contents(atPath: path), let src = CGImageSourceCreateWithData(d as CFData, nil),
           let p = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any], let w = p[kCGImagePropertyPixelWidth] as? Int, let h = p[kCGImagePropertyPixelHeight] as? Int else { return nil }
     if d.count <= 3_000_000, max(w, h) <= 2000, CGImageSourceGetType(src) == UTType.png.identifier as CFString { return d }
@@ -192,5 +199,6 @@ public final class MCPServer: @unchecked Sendable {
       if CGImageDestinationFinalize(dst), out.count <= 3_000_000 { return out as Data }
     }
     return nil
+    #endif
   }
 }

@@ -1,5 +1,7 @@
 import ATCore
+#if canImport(Combine)
 import Combine
+#endif
 import Foundation
 
 /// The living story of one open piece. The app reports what the writer does; everything else happens by itself, one question to the model at a time.

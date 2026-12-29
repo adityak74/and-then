@@ -7,6 +7,7 @@ public struct CommandResult: Sendable {
 }
 public enum CommandFailure: Error, Equatable, Sendable { case timedOut, couldNotStart(String) }
 
+#if !os(Windows)
 /// Runs a command with input, a time limit and real cancellation: cancelling the Task kills the command and what it started.
 public enum CommandRunner {
   public static func run(_ executable: URL, _ arguments: [String], stdin: Data = Data(), environment: [String: String]? = nil,
@@ -129,3 +130,4 @@ private final class Job: @unchecked Sendable {
     if kill(-pid, s) != 0, process.isRunning { kill(pid, s) }   // the whole group when it leads one
   }
 }
+#endif

@@ -1,10 +1,40 @@
 import ATCore
+#if !os(Windows)
 import CryptoKit
+#endif
 import Foundation
 
 /// Low-level file rules shared by the store and sync.
 enum Files {
-  static func hash(_ data: Data) -> String { SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined() }
+  static func hash(_ data: Data) -> String { hex(sha256(data)) }
+  private static func hex(_ b: [UInt8]) -> String { b.map { String(format: "%02x", $0) }.joined() }
+  static func sha256(_ data: Data) -> [UInt8] {
+    #if os(Windows)
+    Win.sha256(data)
+    #else
+    Array(SHA256.hash(data: data))
+    #endif
+  }
+
+  enum Kind { case missing, file, folder, link, other, unreadable }
+  /// What is there, without following links.
+  static func kind(_ url: URL) -> Kind {
+    #if os(Windows)
+    switch Win.kind(url) { case .missing: return .missing; case .file: return .file; case .folder: return .folder; case .link: return .link; case .other: return .other; case .unreadable: return .unreadable }
+    #else
+    var info = stat()
+    guard lstat(url.path, &info) == 0 else { return errno == ENOENT || errno == ENOTDIR ? .missing : .unreadable }
+    switch info.st_mode & S_IFMT { case S_IFREG: return .file; case S_IFDIR: return .folder; case S_IFLNK: return .link; default: return .other }
+    #endif
+  }
+  /// Moves a file over another in one step. Says why when it cannot.
+  static func rename(_ from: URL, over to: URL) -> String? {
+    #if os(Windows)
+    return Win.replace(from, over: to) ? nil : Win.lastError()
+    #else
+    return Darwin.rename(from.path, to.path) == 0 ? nil : String(cString: strerror(errno))
+    #endif
+  }
 
   /// Written to the side, flushed to disk, then renamed over the old file: a crash leaves either the old text or the new.
   static func write(_ data: Data, to url: URL, staging: URL) throws {
@@ -15,16 +45,22 @@ enum Files {
     do {
       guard fm.createFile(atPath: temp.path, contents: nil) else { throw ATError("Could not write to \(staging.path). Check that the disk is not full or locked.") }
       let handle = try FileHandle(forWritingTo: temp)
-      defer { try? handle.close() }
-      try handle.write(contentsOf: data)
-      try handle.synchronize()
-      guard rename(temp.path, url.path) == 0 else { throw ATError("Could not save \(url.lastPathComponent): \(String(cString: strerror(errno))).") }
+      do {
+        defer { try? handle.close() }                          // before the move: Windows will not move an open file
+        try handle.write(contentsOf: data)
+        try handle.synchronize()
+      }
+      if let why = rename(temp, over: url) { throw ATError("Could not save \(url.lastPathComponent): \(why).") }
     } catch { try? fm.removeItem(at: temp); throw error }
   }
 
   /// A project id is a folder name, never a path.
   static func isID(_ id: String) -> Bool {
-    !id.isEmpty && !id.hasPrefix(".") && id.utf8.count <= 200 && !id.unicodeScalars.contains { $0 == "/" || $0 == "\\" || $0 == ":" || $0.value < 32 || $0.value == 127 }
+    #if os(Windows)
+    // Windows also keeps some names and characters for itself, and drops a dot or space at the end.
+    if id.hasSuffix(".") || id.hasSuffix(" ") || id.contains(where: { "*?\"<>|".contains($0) }) || Win.isDevice(id) { return false }
+    #endif
+    return !id.isEmpty && !id.hasPrefix(".") && id.utf8.count <= 200 && !id.unicodeScalars.contains { $0 == "/" || $0 == "\\" || $0 == ":" || $0.value < 32 || $0.value == 127 }
   }
 
   /// Joins an untrusted relative path to a folder. Refuses absolute paths, "..", hidden names and anything that passes through a symlink.
@@ -34,21 +70,24 @@ enum Files {
     var url = root
     for part in parts {
       url.appendPathComponent(part)
-      var info = stat()
-      if lstat(url.path, &info) == 0, info.st_mode & S_IFMT == S_IFLNK { throw ATError("Refused a path that goes through a link: \(path)") }
+      if kind(url) == .link { throw ATError("Refused a path that goes through a link: \(path)") }
     }
     return url
   }
 
   /// nil when missing. Only ever reads ordinary files.
   static func read(_ url: URL) throws -> Data? {
-    var info = stat()
-    guard lstat(url.path, &info) == 0 else {
-      if errno == ENOENT || errno == ENOTDIR { return nil }
+    switch kind(url) {
+    case .missing: return nil
+    case .file: return try Data(contentsOf: url)
+    case .unreadable:
+      #if os(Windows)
+      throw ATError("Could not read \(url.lastPathComponent): \(Win.lastError()).")
+      #else
       throw ATError("Could not read \(url.lastPathComponent): \(String(cString: strerror(errno))).")
+      #endif
+    default: throw ATError("\(url.lastPathComponent) is not an ordinary file.")
     }
-    guard info.st_mode & S_IFMT == S_IFREG else { throw ATError("\(url.lastPathComponent) is not an ordinary file.") }
-    return try Data(contentsOf: url)
   }
 
   /// UTF-8, or whatever an outside editor left behind; never fails, so a draft is never hidden.
@@ -59,10 +98,7 @@ enum Files {
   }
 
   static func children(_ folder: URL) -> [String] { ((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []).sorted() }
-  static func isFolder(_ url: URL) -> Bool {
-    var info = stat()
-    return lstat(url.path, &info) == 0 && info.st_mode & S_IFMT == S_IFDIR
-  }
+  static func isFolder(_ url: URL) -> Bool { kind(url) == .folder }
 
   static func json<T: Encodable>(_ value: T) throws -> Data {
     let e = JSONEncoder()

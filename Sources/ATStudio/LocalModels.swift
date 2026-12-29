@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 import ATCore
 
 /// Models that run on this Mac, through Ollama. Nothing here talks to any other computer.
@@ -21,9 +24,9 @@ public struct LocalModels: Sendable {
   private static func elsewhere(_ m: [String: Any]) -> Bool { ["remote_host", "remote_model"].contains { !((m[$0] as? String) ?? "").isEmpty } }
 
   func ask(model: String, think: Bool, system: String, prompt: String, schema: String, timeout: TimeInterval) async throws -> Data {
-    guard !model.isEmpty else { throw ATError("Choose a model for this Mac in Settings.") }
+    guard !model.isEmpty else { throw ATError("Choose a model for \(Machine.this) in Settings.") }
     let about = try await call("api/show", ["model": model], 15, model)
-    guard !Self.elsewhere(about) else { throw ATError("“\(model)” does not run on this Mac. Choose another model in Settings.") }
+    guard !Self.elsewhere(about) else { throw ATError("“\(model)” does not run on \(Machine.this). Choose another model in Settings.") }
     // Asking for less room than a loaded model has would make Ollama load it again.
     let loaded = (try? await call("api/ps", nil, 5))?["models"] as? [[String: Any]] ?? []
     let room = loaded.first { $0["name"] as? String == model }.flatMap { ($0["context_length"] as? NSNumber)?.intValue } ?? 0
@@ -59,7 +62,7 @@ public struct LocalModels: Sendable {
     let o = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
     let status = (reply as? HTTPURLResponse)?.statusCode ?? 0
     if status == 200, let o { return o }
-    if status == 404 { throw ATError("“\(model)” is not on this Mac. Choose another model in Settings.") }
+    if status == 404 { throw ATError("“\(model)” is not on \(Machine.this). Choose another model in Settings.") }
     let why = (o?["error"] as? String ?? "").lowercased()
     if why.contains("memory") { throw ATError("There is not enough free memory for “\(model)”. Close some apps, or choose a smaller model in Settings.") }
     throw ATError("Ollama could not run “\(model)”. Try it in Terminal with “ollama run \(model)” to see why.")

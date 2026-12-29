@@ -113,7 +113,7 @@ public final class DiskStore: DraftStore, @unchecked Sendable {
         let from = draftURL(dir, old.kind), to = dir.appendingPathComponent("draft.\(p.kind.fileExtension)")
         if from != to, fm.fileExists(atPath: from.path) {      // the kind changed, so the file type does too
           if let stale = try Files.read(to) { try snapshot(Files.text(stale), dir, kind: p.kind, reason: "Before changing the kind") }
-          guard rename(from.path, to.path) == 0 else { throw ATError("Could not change the kind of \"\(p.title)\".") }
+          guard Files.rename(from, over: to) == nil else { throw ATError("Could not change the kind of \"\(p.title)\".") }
         }
       }
       try writeJSON(p, dir.appendingPathComponent("project.json"))
@@ -127,6 +127,9 @@ public final class DiskStore: DraftStore, @unchecked Sendable {
       var to = trashFolder.appendingPathComponent(id)
       if fm.fileExists(atPath: to.path) { to = trashFolder.appendingPathComponent("\(id)~\(UUID().uuidString.prefix(8))") }
       try fm.moveItem(at: dir, to: to)
+      #if os(Windows)
+      try? fm.setAttributes([.modificationDate: Date()], ofItemAtPath: to.path)
+      #endif
       seen[id] = nil
     }
   }
@@ -138,10 +141,18 @@ public final class DiskStore: DraftStore, @unchecked Sendable {
         let dir = trashFolder.appendingPathComponent(entry, isDirectory: true)
         guard Files.isFolder(dir), let p = metadata(entry.original, in: dir) else { return nil }
         let text = (try? Files.read(draftURL(dir, p.kind))).flatMap { $0 }.map(Files.text) ?? ""
-        let date = (try? dir.resourceValues(forKeys: [.addedToDirectoryDateKey]))?.addedToDirectoryDate ?? p.modified
+        let date = Self.trashDate(dir) ?? p.modified
         return TrashedPiece(entry: entry, project: p, words: Beats.words(text), date: date)
       }.sorted { ($0.date, $0.entry) > ($1.date, $1.entry) }
     }
+  }
+  private static func trashDate(_ dir: URL) -> Date? {
+    #if os(Windows)
+    // Windows does not note when a folder was moved, so trash() leaves the time on the folder itself.
+    (try? FileManager.default.attributesOfItem(atPath: dir.path))?[.modificationDate] as? Date
+    #else
+    (try? dir.resourceValues(forKeys: [.addedToDirectoryDateKey]))?.addedToDirectoryDate
+    #endif
   }
   /// Moves a piece back with everything it had. If its place is taken it comes back beside the other one, never over it.
   @discardableResult public func putBack(_ entry: String) throws -> Project {
@@ -293,6 +304,9 @@ public final class DiskStore: DraftStore, @unchecked Sendable {
     var label = "", bytes = 0
     for c in reason {
       let c: Character = c == "/" || c == ":" || c == "~" || c.isNewline || c == "\0" ? "-" : c
+      #if os(Windows)
+      if "*?\"<>|\\".contains(c) || c.unicodeScalars.contains(where: { $0.value < 32 }) { label.append("-"); bytes += 1; continue }
+      #endif
       bytes += c.utf8.count
       if bytes > 120 { break }
       label.append(c)

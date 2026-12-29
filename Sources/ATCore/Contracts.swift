@@ -1,5 +1,14 @@
 import Foundation
 
+/// What people call the machine they write on.
+public enum Machine {
+  #if os(Windows)
+  public static let name = "PC", this = "this PC"
+  #else
+  public static let name = "Mac", this = "this Mac"
+  #endif
+}
+
 /// Where things live. ANDTHEN_HOME overrides the root, so tests and agents never touch the real library.
 public enum ATPaths {
   public static var root: URL {

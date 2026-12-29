@@ -1,6 +1,10 @@
 import Foundation
+#if os(Windows)
+import CWin
+#else
 import SQLite3
 import CoreServices
+#endif
 
 public struct WordSense: Equatable, Sendable {
   public var word: String            // the word this meaning belongs to: "make" when "making" was looked up
@@ -22,11 +26,14 @@ public final class WordBook: @unchecked Sendable {
   private var db: OpaquePointer?
 
   public init(file: URL? = WordBook.bundled) {
-    guard let file, sqlite3_open_v2("file:\(file.path.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed)!)?immutable=1", &db,
+    guard let file, sqlite3_open_v2("file:\(Self.slashed(file).addingPercentEncoding(withAllowedCharacters: .urlPathAllowed)!)?immutable=1", &db,
                                     SQLITE_OPEN_READONLY | SQLITE_OPEN_URI | SQLITE_OPEN_NOMUTEX, nil) == SQLITE_OK else { sqlite3_close(db); db = nil; return }
   }
   deinit { sqlite3_close(db) }
   public var isAvailable: Bool { db != nil }
+
+  /// SQLite wants "file:/C:/…" on Windows.
+  private static func slashed(_ u: URL) -> String { u.path.hasPrefix("/") ? u.path : "/" + u.path }
 
   /// Inside the app, or in the source folder when running a bare build.
   public static var bundled: URL? {
@@ -66,8 +73,12 @@ public final class WordBook: @unchecked Sendable {
 
   /// The definition from the Mac's own dictionaries: other languages, as chosen in the Dictionary app.
   public static func system(_ word: String) -> String? {
+    #if os(Windows)
+    return nil                                                                // Windows has no dictionary of its own to ask
+    #else
     let n = word as NSString
     return DCSCopyTextDefinition(nil, n, CFRange(location: 0, length: n.length))?.takeRetainedValue() as String?
+    #endif
   }
 
   static func bases(_ word: String) -> [String] {

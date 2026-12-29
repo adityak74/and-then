@@ -1,3 +1,4 @@
+import ATCore
 import Foundation
 
 /// The caption is the writer's own words, in any language, or it is nothing.
@@ -11,8 +12,8 @@ enum Quote {
     let lines = beat.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
     let line = lines.first { !heading($0) } ?? lines.first ?? ""
     var sentence = line
-    line.enumerateSubstrings(in: line.startIndex..., options: .bySentences) { s, _, _, stop in
-      if let s, s.contains(where: \.isLetter) { sentence = s; stop = true }
+    line.eachPiece(.sentences) { s, _, stop in
+      if s.contains(where: \.isLetter) { sentence = s; stop = true }
     }
     // The system does not end sentences at every script's marks (Ethiopic, Myanmar, Khmer), so look for those too.
     if let i = sentence.firstIndex(where: { "。！？｡।॥؟۔።၊။។".contains($0) }), i > sentence.startIndex {
@@ -38,7 +39,7 @@ enum Quote {
   static func shorten(_ s: String) -> String {
     let long = s.filter(unspaced).count * 2 > s.count, limit = long ? maxUnspaced : maxCharacters
     var words = 0, end = s.startIndex, used = 0, cut = false
-    s.enumerateSubstrings(in: s.startIndex..., options: .byWords) { _, r, _, stop in
+    s.eachPiece(.words) { _, r, stop in
       words += 1
       used += s.distance(from: end, to: r.upperBound)
       if used > limit || (!long && words > maxWords) { cut = true; stop = true; return }

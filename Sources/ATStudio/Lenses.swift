@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 import ATCore
 
 /// The questions behind each lens, and how the answers become a card.
@@ -151,8 +154,14 @@ enum Lenses {
     let c = URLSessionConfiguration.ephemeral
     c.timeoutIntervalForRequest = 6; c.timeoutIntervalForResource = 6
     do {
+      #if os(Windows)
+      var q = URLRequest(url: u)
+      q.setValue("bytes=0-0", forHTTPHeaderField: "Range")                            // Foundation on Windows only reads whole replies, so ask for a short one
+      let reply = try await URLSession(configuration: c).data(for: q).1
+      #else
       let (bytes, reply) = try await URLSession(configuration: c).bytes(from: u)      // only the reply line is wanted, not the page
       bytes.task.cancel()
+      #endif
       return ![404, 410].contains((reply as? HTTPURLResponse)?.statusCode ?? 0)
     } catch { return ![.cannotFindHost, .badURL, .unsupportedURL].contains((error as? URLError)?.code) }      // a slow or shy site still exists
   }

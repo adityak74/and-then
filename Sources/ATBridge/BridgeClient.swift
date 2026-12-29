@@ -1,5 +1,8 @@
 import Foundation
 import ATCore
+#if os(Windows)
+import CWin
+#endif
 
 /// Talks to the running app. Each call opens its own connection, so calls never wait for each other
 /// and cancelling the task cancels the work in the app.
@@ -11,7 +14,7 @@ public final class BridgeClient: @unchecked Sendable {
   /// True when an app is listening.
   public var isRunning: Bool {
     guard let c = try? Wire.connect(socket), c.fd >= 0 else { return false }
-    close(c.fd)
+    Wire.close(c.fd)
     return true
   }
 
@@ -21,10 +24,10 @@ public final class BridgeClient: @unchecked Sendable {
     guard line.count <= Wire.maxMessage else { throw ATError("That request is larger than \(Wire.maxMessage >> 20) MB. Send less at once, or pass a file path.") }
     var c = try Wire.connect(socket)
     // A full queue refuses just like a dead socket does, so ask again before giving up.
-    for _ in 0..<5 where c.error == ECONNREFUSED { try await Task.sleep(nanoseconds: 30_000_000); c = try Wire.connect(socket) }
+    for _ in 0..<5 where Wire.refused(c.error) { try await Task.sleep(nanoseconds: 30_000_000); c = try Wire.connect(socket) }
     guard c.fd >= 0 else {
-      if [ENOENT, ECONNREFUSED].contains(c.error) { throw Self.notRunning }
-      throw ATError("Could not reach And Then at \(socket.path): \(String(cString: strerror(c.error))). If you run in a sandbox, allow access to that socket.")
+      if Wire.absent(c.error) { throw Self.notRunning }
+      throw ATError("Could not reach And Then at \(socket.path): \(Wire.why(c.error)). If you run in a sandbox, allow access to that socket.")
     }
     let wire = Line(fd: c.fd)
     return try await withTaskCancellationHandler {
@@ -39,9 +42,9 @@ public final class BridgeClient: @unchecked Sendable {
     let fd: Int32
     private let lock = NSLock()
     private var cancelled = false
-    init(fd: Int32) { self.fd = fd; Wire.setTimeout(fd, SO_RCVTIMEO, seconds: 600); Wire.setTimeout(fd, SO_SNDTIMEO, seconds: 30) }
-    deinit { close(fd) }
-    func hangUp() { lock.lock(); cancelled = true; lock.unlock(); shutdown(fd, SHUT_RDWR) }
+    init(fd: Int32) { self.fd = fd; Wire.timeouts(fd, read: 600, write: 30) }
+    deinit { Wire.close(fd) }
+    func hangUp() { lock.lock(); cancelled = true; lock.unlock(); Wire.hangUp(fd) }
     func exchange(_ request: Data) throws -> [String: Any] {
       let sent = Wire.writeAll(fd, request)
       var reader = LineReader(fd: fd, limit: Wire.maxMessage + 1024)
@@ -49,7 +52,7 @@ public final class BridgeClient: @unchecked Sendable {
       lock.lock(); let stopped = cancelled; lock.unlock()
       if stopped { throw CancellationError() }
       guard case .line(let d) = item, let m = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any] else {
-        throw ATError(reader.failure == EAGAIN ? "And Then did not answer within ten minutes. Try again."
+        throw ATError(Wire.waitedTooLong(reader.failure) ? "And Then did not answer within ten minutes. Try again."
           : sent ? "And Then closed before it answered. Check that the app is open, then try again." : "And Then stopped listening. Try again.")
       }
       if let e = m["error"] as? String { throw ATError(e) }
@@ -79,6 +82,26 @@ actor Launcher {
     try await t.value
   }
 
+  #if os(Windows)
+  private static func launch(_ client: BridgeClient) async throws {
+    let env = ProcessInfo.processInfo.environment
+    let here = Bundle.main.executableURL?.deletingLastPathComponent().appendingPathComponent("AndThen.exe")
+    let installed = Win.get("LOCALAPPDATA", in: env).map { URL(fileURLWithPath: $0).appendingPathComponent("Programs/And Then/AndThen.exe") }
+    var app = [here, installed].compactMap { $0 }.first { FileManager.default.fileExists(atPath: $0.path) }
+    if let named = Win.get("ANDTHEN_APP", in: env), !named.isEmpty {
+      app = URL(fileURLWithPath: named)
+      guard FileManager.default.fileExists(atPath: named) else {
+        throw ATError("And Then is not running, and there is no app at \(named) (from ANDTHEN_APP). Open And Then yourself, or correct ANDTHEN_APP.")
+      }
+    }
+    // ANDTHEN_HOME reaches the app by itself: a program started here has the same environment.
+    guard let app, Win.wide(Win.path(app), { exe in Win.wide("--background") { cw_open_app(exe, $0) } }) == 1 else {
+      throw ATError("And Then is not running and could not be opened from here. Ask the writer to open the And Then app, then try again.")
+    }
+    for _ in 0..<75 { if client.isRunning { return }; try await Task.sleep(nanoseconds: 200_000_000) }
+    throw ATError("And Then is not running and could not be opened from here. Ask the writer to open the And Then app, then try again.")
+  }
+  #else
   private static func launch(_ client: BridgeClient) async throws {
     let env = ProcessInfo.processInfo.environment
     let home = env["ANDTHEN_HOME"].flatMap { $0.isEmpty ? nil : $0 }
@@ -113,4 +136,5 @@ actor Launcher {
     let contents = exe.deletingLastPathComponent().deletingLastPathComponent(), app = contents.deletingLastPathComponent()
     return contents.lastPathComponent == "Contents" && app.pathExtension == "app" ? app.path : nil
   }
+  #endif
 }

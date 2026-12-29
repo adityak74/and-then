@@ -1,3 +1,4 @@
+#if os(macOS)
 import CoreGraphics
 import Foundation
 import ATCore
@@ -184,3 +185,4 @@ enum Finish {
   }
   private static func log1(_ v: Float) -> Float { log(max(0.05, v)) }
 }
+#endif

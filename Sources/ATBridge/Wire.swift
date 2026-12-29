@@ -1,5 +1,8 @@
 import Foundation
 import ATCore
+#if os(Windows)
+import CWin
+#endif
 
 /// Line framing and small POSIX helpers shared by the socket, its client and the MCP server.
 enum Wire {
@@ -10,7 +13,7 @@ enum Wire {
     data.withUnsafeBytes { p in
       var sent = 0
       while sent < p.count {
-        let n = Darwin.write(fd, p.baseAddress! + sent, p.count - sent)
+        let n = write(fd, p.baseAddress! + sent, p.count - sent)
         if n > 0 { sent += n } else if n < 0 && errno == EINTR { continue } else { return false }
       }
       return true
@@ -30,6 +33,88 @@ enum Wire {
 
   static func isBlank(_ line: Data) -> Bool { line.allSatisfy { $0 == 32 || $0 == 9 || $0 == 13 } }
 
+  static func read(_ fd: Int32, _ to: UnsafeMutableRawBufferPointer) -> Int {
+    #if os(Windows)
+    Int(cw_read(fd, to.baseAddress, Int32(to.count)))
+    #else
+    Darwin.read(fd, to.baseAddress, to.count)
+    #endif
+  }
+  private static func write(_ fd: Int32, _ from: UnsafeRawPointer, _ n: Int) -> Int {
+    #if os(Windows)
+    Int(cw_write(fd, from, Int32(min(n, 1 << 20))))
+    #else
+    Darwin.write(fd, from, n)
+    #endif
+  }
+  static func close(_ fd: Int32) {
+    #if os(Windows)
+    cw_close(fd)
+    #else
+    Darwin.close(fd)
+    #endif
+  }
+  static func hangUp(_ fd: Int32) {
+    #if os(Windows)
+    cw_shutdown(fd)
+    #else
+    shutdown(fd, SHUT_RDWR)
+    #endif
+  }
+  static func timeouts(_ fd: Int32, read: Int?, write: Int?) {
+    #if os(Windows)
+    if let read { cw_timeout(fd, 1, Int32(read)) }
+    if let write { cw_timeout(fd, 0, Int32(write)) }
+    #else
+    if let read { setTimeout(fd, SO_RCVTIMEO, seconds: read) }
+    if let write { setTimeout(fd, SO_SNDTIMEO, seconds: write) }
+    #endif
+  }
+  /// Whether an error from `connect` or `read` means what its name says.
+  static func refused(_ e: Int32) -> Bool {
+    #if os(Windows)
+    e == 10061
+    #else
+    e == ECONNREFUSED
+    #endif
+  }
+  /// Nobody is there: no socket, or one that nobody listens to.
+  static func absent(_ e: Int32) -> Bool {
+    #if os(Windows)
+    [10061, 10022, 10049, 10050, 10051, 2, 3].contains(e)      // Windows is not of one mind about a socket file that is missing
+    #else
+    [ENOENT, ECONNREFUSED].contains(e)
+    #endif
+  }
+  static func waitedTooLong(_ e: Int32) -> Bool {
+    #if os(Windows)
+    e == 10060
+    #else
+    e == EAGAIN
+    #endif
+  }
+  static var lastError: Int32 {
+    #if os(Windows)
+    cw_error()
+    #else
+    errno
+    #endif
+  }
+
+  #if os(Windows)
+  static func why(_ e: Int32) -> String { "Windows error \(e)" }
+  /// Winsock wants the path in the system's own spelling.
+  static func path(_ url: URL) throws -> String {
+    let p = Win.path(url)
+    guard p.utf8.count < 108 else { throw ATError("The socket path is too long for Windows (\(p.utf8.count) bytes): \(p)") }
+    return p
+  }
+  static func connect(_ url: URL) throws -> (fd: Int32, error: Int32) {
+    let fd = cw_connect_local(try path(url))
+    return fd >= 0 ? (fd, 0) : (-1, cw_error())
+  }
+  #else
+  static func why(_ e: Int32) -> String { String(cString: strerror(e)) }
   static func address(_ url: URL) throws -> sockaddr_un {
     var a = sockaddr_un()
     a.sun_family = sa_family_t(AF_UNIX)
@@ -47,7 +132,7 @@ enum Wire {
     guard fd >= 0 else { return (-1, errno) }
     prepare(fd)
     let r = withUnsafePointer(to: &a) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { Darwin.connect(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size)) } }
-    guard r == 0 else { let e = errno; close(fd); return (-1, e) }
+    guard r == 0 else { let e = errno; Darwin.close(fd); return (-1, e) }
     return (fd, 0)
   }
 
@@ -60,6 +145,7 @@ enum Wire {
     var t = timeval(tv_sec: seconds, tv_usec: 0)
     setsockopt(fd, SOL_SOCKET, option, &t, socklen_t(MemoryLayout<timeval>.size))
   }
+  #endif
 
   static func sentence(_ error: Error) -> String {
     let s = error.localizedDescription
@@ -89,10 +175,10 @@ struct LineReader {
   mutating func next() -> Item {
     while true {
       if at == filled {
-        let n = chunk.withUnsafeMutableBytes { Darwin.read(fd, $0.baseAddress, $0.count) }
+        let n = chunk.withUnsafeMutableBytes { Wire.read(fd, $0) }
         if n < 0 && errno == EINTR { continue }
         guard n > 0 else {
-          failure = n < 0 ? errno : 0
+          failure = n < 0 ? Wire.lastError : 0
           defer { line = Data() }
           return line.isEmpty ? .end : .line(line)
         }
