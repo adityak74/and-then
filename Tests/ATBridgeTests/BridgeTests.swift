@@ -1,6 +1,9 @@
 import Foundation
 import Testing
 import ATCore
+#if os(Windows)
+import CWin
+#endif
 @testable import ATBridge
 
 @Suite(.serialized) struct BridgeTests {
@@ -18,10 +21,18 @@ import ATCore
 
   @Test func socketIsPrivateAndCleanedUp() async throws {
     let h = try Home()
+    #if os(Windows)
+    #expect(Win.kind(h.socket) != .missing)      // its folder is what keeps other people out here
+    #else
     var i = stat()
     #expect(stat(h.socket.path, &i) == 0 && i.st_mode & 0o777 == 0o600 && i.st_mode & S_IFMT == S_IFSOCK)
+    #endif
     h.server.stop(); h.server.stop()
+    #if os(Windows)
+    #expect(Win.kind(h.socket) == .missing)
+    #else
     #expect(lstat(h.socket.path, &i) != 0)
+    #endif
     await #expect(throws: BridgeClient.notRunning) { try await h.client.call("get_state", agent: "x") }
     try h.server.start()
     #expect(h.client.isRunning)
@@ -29,6 +40,11 @@ import ATCore
 
   @Test func replacesAStaleSocketButNeverALiveOne() async throws {
     let h = try Home(start: false)
+    #if os(Windows)
+    let old = cw_listen_local(try Wire.path(h.socket), 4)
+    #expect(old >= 0)
+    #expect(throws: ATError.self) { try h.server.start() }
+    #else
     var a = try Wire.address(h.socket)
     let old = socket(AF_UNIX, SOCK_STREAM, 0)
     _ = fcntl(old, F_SETFD, FD_CLOEXEC)       // or a command started by another test keeps it open
@@ -36,7 +52,8 @@ import ATCore
     // Someone listens there without holding our lock: still not ours to take.
     listen(old, 4)
     #expect(throws: ATError.self) { try h.server.start() }
-    close(old)
+    #endif
+    Wire.close(old)
     await #expect(throws: BridgeClient.notRunning) { try await h.client.call("get_state", agent: "x") }
     try h.server.start()
     let second = BridgeServer(socket: h.socket, host: FakeHost())
@@ -108,7 +125,11 @@ import ATCore
   @Test func answersAfterHalfClose() async throws {   // echo '{...}' | nc -U agent.sock
     let h = try Home(), c = try Raw(h.socket)
     c.send(#"{"id":1,"method":"slow","params":{"seconds":0.4}}"#)
+    #if os(Windows)
+    cw_shutdown_write(c.fd)
+    #else
     shutdown(c.fd, SHUT_WR)
+    #endif
     #expect(c.read()?["result"] != nil)
     #expect(c.read() == nil)
   }
@@ -151,6 +172,48 @@ import ATCore
   }
 }
 
+#if os(Windows)
+@Suite(.serialized) struct HookTests {
+  func hook(_ h: Home, _ name: String, _ lines: String) throws {
+    let u = h.url.appendingPathComponent("hooks/\(name)")
+    try FileManager.default.createDirectory(at: u.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try Data(("@echo off\r\n" + lines.replacingOccurrences(of: "\n", with: "\r\n") + "\r\n").utf8).write(to: u)
+  }
+
+  @Test func runsTheHookNamedAfterTheEvent() async throws {
+    let h = try Home(start: false), out = h.url.appendingPathComponent("out"), p = Win.path(out)
+    try hook(h, "panel.drawn.cmd", "\"%SystemRoot%\\System32\\more.com\" > \"\(p).part\"\necho %ANDTHEN_EVENT%>\"\(p).name\"\nmove \"\(p).part\" \"\(p)\" >nul")
+    let r = HookRunner(folder: h.url.appendingPathComponent("hooks")), start = Date()
+    r.fire(AgentEvent(.panelDrawn, ["beat": "3", "note": String(repeating: "x", count: 1000)]))
+    r.fire(AgentEvent(.noteAdded))   // no such hook: nothing happens
+    #expect(Date().timeIntervalSince(start) < 3)
+    #expect(await eventually(10) { FileManager.default.fileExists(atPath: out.path) })
+    let said = try String(contentsOf: out, encoding: .utf8)
+    #expect(said.contains(#""event":"panel.drawn""#) && said.contains(#""beat":"3""#))
+    #expect(try String(contentsOfFile: out.path + ".name", encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines) == "panel.drawn")
+  }
+  @Test func refusesUnsafeFiles() async throws {
+    let h = try Home(start: false), bad = h.url.appendingPathComponent("bad"), good = h.url.appendingPathComponent("good"), folder = h.url.appendingPathComponent("hooks")
+    try hook(h, "note.added", "echo x>\"\(Win.path(bad))\"")                 // no ending Windows would run
+    try hook(h, "text.settled.ps1", "echo x>\"\(Win.path(bad))\"")
+    try FileManager.default.createDirectory(at: folder.appendingPathComponent("reel.ready.exe"), withIntermediateDirectories: true)
+    try hook(h, "lens.opened.cmd", "echo x>\"\(Win.path(good))\"")
+    let r = HookRunner(folder: folder)
+    for e in [AgentEvent.Name.noteAdded, .textSettled, .reelReady, .lensOpened] { r.fire(AgentEvent(e)) }
+    #expect(await eventually(10) { FileManager.default.fileExists(atPath: good.path) })
+    try await Task.sleep(nanoseconds: 300_000_000)
+    #expect(!FileManager.default.fileExists(atPath: bad.path))
+  }
+  @Test func stopsAHookThatHangsAndItsChildren() async throws {
+    let h = try Home(start: false), late = h.url.appendingPathComponent("late"), began = h.url.appendingPathComponent("began")
+    try hook(h, "panel.drawn.cmd", "echo x>\"\(Win.path(began))\"\nstart /b cmd /c \"ping -n 6 127.0.0.1 >nul & echo x>\"\(Win.path(late))\"\"\nping -n 60 127.0.0.1 >nul")
+    HookRunner(folder: h.url.appendingPathComponent("hooks"), timeout: 2).fire(AgentEvent(.panelDrawn))
+    #expect(await eventually(10) { FileManager.default.fileExists(atPath: began.path) })
+    try await Task.sleep(nanoseconds: 8_000_000_000)
+    #expect(!FileManager.default.fileExists(atPath: late.path))        // its child went with it
+  }
+}
+#else
 @Suite(.serialized) struct HookTests {
   func hook(_ h: Home, _ name: String, _ script: String, mode: Int = 0o755) throws -> URL {
     let u = h.url.appendingPathComponent("hooks/\(name)")
@@ -202,3 +265,4 @@ import ATCore
     #expect(await eventually(12) { kill(child, 0) != 0 })
   }
 }
+#endif

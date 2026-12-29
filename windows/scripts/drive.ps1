@@ -1,34 +1,116 @@
-# Starts the built app with an empty library of its own, uses it the way a person would, and takes pictures.
+# Uses the built app the way a person would, in an empty library of its own, checks what comes out, and takes pictures.
+# Everything goes through UI Automation and the keyboard, so it also shows that the app can be used without a mouse and with a screen reader.
 param([string]$App = 'dist/AndThen', [string]$Out = 'shots')
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms, System.Drawing
+Add-Type -Namespace W -Name U -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h); [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow(); [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();'
+[W.U]::SetProcessDPIAware() | Out-Null
+try { Set-DisplayResolution -Width 1600 -Height 1000 -Force | Out-Null } catch { try { Set-DisplayResolution -Width 1920 -Height 1080 -Force | Out-Null } catch { "The screen stays as it is: $_" } }
 New-Item -ItemType Directory -Force $Out | Out-Null
 $library = Join-Path ([IO.Path]::GetTempPath()) "andthen-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
-$env:ANDTHEN_HOME = $library
+$env:ANDTHEN_HOME = $library; $exe = Resolve-Path "$App/AndThen.exe"
+$A = [System.Windows.Automation.AutomationElement]; $script:p = $null; $failed = [Collections.Generic.List[string]]::new()
 
 function Shot([string]$name) {
+  Start-Sleep -Milliseconds 600
   $b = [System.Windows.Forms.SystemInformation]::VirtualScreen
   $i = [System.Drawing.Bitmap]::new($b.Width, $b.Height); $g = [System.Drawing.Graphics]::FromImage($i)
   $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size); $i.Save("$(Resolve-Path $Out)/$name.png"); $g.Dispose(); $i.Dispose()
 }
-function Find([string]$id, [int]$seconds = 20) {
-  $c = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::AutomationIdProperty, $id)
-  for ($n = 0; $n -lt $seconds * 5; $n++) {
-    if ($p.HasExited) { throw "The app ended with $($p.ExitCode)." }
-    $w = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst('Children', [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ProcessIdProperty, $p.Id))
-    if ($w) { $e = $w.FindFirst('Descendants', $c); if ($e) { return $e } }
-    Start-Sleep -Milliseconds 200
-  }
-  throw "Nothing called $id appeared."
+function Windows { $A::RootElement.FindAll('Children', [System.Windows.Automation.PropertyCondition]::new($A::ProcessIdProperty, $script:p.Id)) }
+function Try-Find([string]$id, [switch]$Name) {
+  $c = [System.Windows.Automation.PropertyCondition]::new($(if ($Name) { $A::NameProperty } else { $A::AutomationIdProperty }), $id)
+  foreach ($w in Windows) { $e = $w.FindFirst('Descendants', $c); if ($e) { return $e } }
 }
-$p = Start-Process (Resolve-Path "$App/AndThen.exe") -PassThru
-try {
-  $draft = Find 'draft'
-  $draft.SetFocus()
-  [System.Windows.Forms.SendKeys]::SendWait("# The kettle{ENTER}{ENTER}The kettle had been on for an hour before anyone noticed.")
-  Start-Sleep 2
-  Shot '01-spike'
-} catch { Shot 'failed'; throw } finally {
-  if (-not $p.HasExited) { $p.CloseMainWindow() | Out-Null; if (-not $p.WaitForExit(8000)) { $p.Kill() } }
-  Get-ChildItem -Recurse -File $library -ErrorAction SilentlyContinue | ForEach-Object { "--- $($_.FullName.Substring($library.Length)) $($_.Length)"; if ($_.Extension -in '.json', '.md', '.log') { Get-Content -Raw $_ } }
+function Find([string]$id, [int]$seconds = 15, [switch]$Name) {
+  for ($n = 0; $n -lt $seconds * 5; $n++) { if ($script:p.HasExited) { throw "The app ended with $($script:p.ExitCode)." }; $e = Try-Find $id -Name:$Name; if ($e) { return $e }; Start-Sleep -Milliseconds 200 }
+  throw "Nothing called '$id' appeared."
 }
+function Gone([string]$id, [int]$seconds = 8) { for ($n = 0; $n -lt $seconds * 5; $n++) { if (-not (Try-Find $id)) { return }; Start-Sleep -Milliseconds 200 }; throw "'$id' is still there." }
+function Press($e) {
+  if ($e -is [string]) { $e = Find $e }
+  $x = $null
+  if ($e.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$x)) { $x.Invoke() }
+  elseif ($e.TryGetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern, [ref]$x)) { $x.Toggle() }
+  elseif ($e.TryGetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern, [ref]$x)) { $x.Select() }
+  elseif ($e.TryGetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern, [ref]$x)) { $x.Expand() } else { throw "'$($e.Current.Name)' cannot be pressed." }
+  Start-Sleep -Milliseconds 400
+}
+function Choose([string]$box, [string]$item) { $b = Find $box; $b.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Expand(); Start-Sleep -Milliseconds 400; Press (Find $item -Name); $x = $null; if ($b.TryGetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern, [ref]$x)) { try { $x.Collapse() } catch { } }; Start-Sleep -Milliseconds 400 }
+function Front { foreach ($w in Windows) { if ($w.Current.NativeWindowHandle) { [W.U]::SetForegroundWindow([IntPtr]$w.Current.NativeWindowHandle) | Out-Null; return } } }
+function Keys([string]$k) { Front; [System.Windows.Forms.SendKeys]::SendWait($k); Start-Sleep -Milliseconds 300 }
+function Focus-Draft { Front; (Find 'draft').SetFocus(); Start-Sleep -Milliseconds 200 }
+function Text-Of($e) { $x = $null; if ($e.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$x)) { $x.Current.Value } elseif ($e.TryGetCurrentPattern([System.Windows.Automation.TextPattern]::Pattern, [ref]$x)) { $x.DocumentRange.GetText(-1) } else { $e.Current.Name } }
+function Drafts { Get-ChildItem -Recurse -File $library -Filter 'text.*' -ErrorAction SilentlyContinue | Where-Object { $_.FullName -notmatch 'history|trash' } | ForEach-Object { [IO.File]::ReadAllText($_.FullName) } }
+function Check([bool]$ok, [string]$what) { if ($ok) { "    ok: $what" } else { throw $what } }
+function Start-App { $script:p = Start-Process $exe -PassThru }
+function Close-App { if ($script:p -and -not $script:p.HasExited) { foreach ($w in Windows) { $x = $null; if ($w.TryGetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern, [ref]$x)) { $x.Close() } }; if (-not $script:p.WaitForExit(10000)) { $script:p.Kill(); throw 'The app did not close by itself.' } } }
+function Step([string]$name, [scriptblock]$body) {
+  "== $name"; $t = Get-Date
+  try { & $body; "   $([int]((Get-Date) - $t).TotalMilliseconds) ms" } catch { $failed.Add("$name`: $_"); "FAILED $name`: $_ $($_.InvocationInfo.PositionMessage -split "`n" | Select-Object -First 1)"; try { Shot "failed-$($failed.Count)" } catch { } }
+}
+$first = 'The kettle had been on for an hour before anyone noticed.'
+
+Step 'First run' {
+  Start-App; Find 'start' 40 | Out-Null; Shot '01-first-run'; Press 'start'; Find 'draft' | Out-Null; Shot '02-first-question'
+}
+Step 'Writing is saved' {
+  Focus-Draft; Keys "{#} The kettle{ENTER}{ENTER}$first{ENTER}{ENTER}Mara set out two cups before she remembered. It was a small thing, {*}so small{*} that nobody would have seen it, and she put the second one back on its hook as if it were hot.{ENTER}{ENTER}Outside, a **bus** went by with its lights on."
+  Start-Sleep 3; Shot '03-writing'
+  $t = @(Drafts); Check ($t.Count -eq 1 -and $t[0].StartsWith("# The kettle`n`n$first`n`nMara set out")) "the file holds the words with plain line ends: $($t[0].Length) characters"
+  Check ((Text-Of (Find 'title')) -eq 'The kettle') 'the heading became the title'
+}
+Step 'The first help, with no assistant set up' { Find 'needs.later' 25 | Out-Null; Shot '04-needs'; Press 'needs.later' }
+Step 'Settings' {
+  Keys '^,'; Find 'set.assistant' | Out-Null; Shot '05-settings'
+  Choose 'set.assistant' 'Custom Command'; $c = Find 'set.command'
+  $c.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue("pwsh -NoProfile -File `"$PSScriptRoot\fake-model.ps1`""); $c.SetFocus(); Keys '{ENTER}'; Start-Sleep 2; Shot '06-settings-assistant'; Keys '{ESC}'; Find 'draft' | Out-Null
+}
+Step 'Another point of view' {
+  Focus-Draft; Keys '^1'; Find 'card' | Out-Null; Find 'card.keep' 40 | Out-Null; Shot '07-point-of-view'
+  $before = @(Drafts)[0]; Press 'card.keep'; Gone 'card'; Check (@(Drafts)[0] -ceq $before) 'keeping a note leaves the draft as it was'; Shot '08-note-in-margin'
+}
+Step 'Extend, insert and undo' {
+  Focus-Draft; $before = @(Drafts)[0]; Keys '^2'; Find 'card.insert' 40 | Out-Null; Shot '09-extend'; Press 'card.insert'; Start-Sleep 1
+  Check (@(Drafts)[0].Contains('What does the kitchen sound like')) 'inserted by the writer''s own click'; Focus-Draft; Keys '^z'; Start-Sleep 1; Check (@(Drafts)[0] -ceq $before) 'one undo takes it back'
+}
+Step 'Ask, fact check, first reader' {
+  Focus-Draft; Keys '^3'; Find 'card.keep' 40 | Out-Null; Shot '10-fact-check'; Keys '{ESC}'; Gone 'card'
+  Keys '^k'; Find 'lens.ask.field' | Out-Null; Keys 'Whose cup was it?{ENTER}'; Find 'card.keep' 40 | Out-Null; Shot '11-ask'; Keys '{ESC}'
+}
+Step 'The dictionary' { Focus-Draft; Keys '^{HOME}{DOWN}{DOWN}{RIGHT}{RIGHT}{RIGHT}{RIGHT}{RIGHT}{RIGHT}^d'; Find 'word' | Out-Null; Shot '12-dictionary'; Keys '{ESC}' }
+Step 'Find' { Focus-Draft; Keys '^f'; Find 'find.text' | Out-Null; Keys 'KETTLE'; Start-Sleep 1; Check ((Find 'find.count').Current.Name -match '^\d of 2$') "found both: $((Find 'find.count').Current.Name)"; Shot '13-find'; Keys '{ESC}'; Gone 'find.text' }
+Step 'The story' { Focus-Draft; Keys '^%2'; Find 'story.panel' | Out-Null; Start-Sleep 12; Shot '14-story'; $b = Try-Find 'Mara. Sets out two cups by habit' -Name; if (-not $b) { $r = Try-Find 'story.catchup'; if ($r) { Press $r; Start-Sleep 8 }; $b = Find 'Mara. Sets out two cups by habit' -Name }; Press $b; Find 'story.back' | Out-Null; Shot '15-story-person' }
+Step 'A drawing' { Focus-Draft; Keys '^{HOME}{DOWN}{DOWN}'; Keys '^+d'; Start-Sleep 8; Shot '16-strip' ; Check (@(Get-ChildItem -Recurse $library -Filter 'panels.json' | Where-Object Length -gt 100).Count -eq 1) 'the panel is filed with the piece' }
+Step 'An agent' {
+  $mcp = "$App/andthen-mcp.exe"; $env:ANDTHEN_AGENT = 'Scout'
+  $s = & $mcp call get_state '{}' | Out-String; Check ($s -match 'The kettle') 'get_state sees the open piece'
+  $s = & $mcp call leave_note '{"quote":"a small thing","text":"This is the line I would keep."}' | Out-String; Check ($s -match 'note_id') 'leave_note'
+  $s = & $mcp call propose_edit '{"quote":"as if it were hot","replacement":"as if it burned","why":"Shorter."}' | Out-String; Check ($s -match 'note_id') 'propose_edit'
+  $s = & $mcp call look_at_app '{}' | Out-String; Check ($s -match 'look-\d+') 'look_at_app'; Get-ChildItem "$library/Looks" -Filter *.png | Select-Object -First 1 | Copy-Item -Destination "$Out/17-look-at-app.png"
+  Shot '18-agent-notes'
+}
+Step 'Pages' {
+  foreach ($n in 'Exercise Book', 'Blue Screen', 'Typewriter', 'One Bit', 'Word Processor') { Keys '^,'; Choose 'set.page' $n; Keys '{ESC}'; Find 'draft' | Out-Null; Shot "20-page-$($n.ToLower().Replace(' ', '-'))" }
+}
+Step 'Dark' {
+  Set-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize' AppsUseLightTheme 0
+  Start-Sleep 1; Keys '^,'; Start-Sleep 1; Shot '21-dark-settings'; Keys '{ESC}'; Start-Sleep 1; Shot '22-dark-writing'; Keys '^+f'; Shot '23-focus'; Keys '{ESC}'
+}
+Step 'History and versions' { Focus-Draft; Keys '^h'; Start-Sleep 2; Shot '24-history'; Keys '{ESC}' }
+Step 'All writing' {
+  Focus-Draft; Keys '^{END} She let it ring.'; Keys '^l'; if (-not (Try-Find 'next.field')) { Start-Sleep 1 }; Find 'next.field' | Out-Null; Shot '25-line-for-next-time'; Keys 'the neighbour knocks{ENTER}'
+  Find 'new' | Out-Null; Start-Sleep 1; Keys '^n'; Find 'draft' | Out-Null; Keys 'A second piece, just begun.'; Start-Sleep 1; Keys '^l'; Find 'new' | Out-Null; Start-Sleep 2; Shot '26-drawer-dark'
+  Set-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize' AppsUseLightTheme 1; Start-Sleep 2; Shot '27-drawer'
+}
+Step 'It comes back where it was' {
+  $t = Try-Find 'draft'; if (-not $t) { Keys '{ENTER}'; Find 'draft' | Out-Null }; Close-App; Check (-not (Test-Path "$library/errors.log")) 'nothing went wrong on the way'; Start-App; Find 'draft' 30 | Out-Null; Shot '28-again'
+}
+Step 'After a crash' { Focus-Draft; Keys '^{END} Last words.'; Start-Sleep 1; $script:p.Kill(); $script:p.WaitForExit(); Check ((Drafts) -join '' -match 'Last words\.') 'the last words are on disk'; Start-App; Find 'draft' 30 | Out-Null; Find 'Show History' -Name | Out-Null; Shot '29-after-a-crash' }
+Step 'Closing' { Close-App }
+
+if ($script:p -and -not $script:p.HasExited) { $script:p.Kill() }
+Get-ChildItem -Recurse -File $library -ErrorAction SilentlyContinue | ForEach-Object { "$($_.FullName.Substring($library.Length)) $($_.Length)" }
+foreach ($f in 'errors.log', 'prefs.json') { if (Test-Path "$library/$f") { "--- $f"; Get-Content -Raw "$library/$f" } }
+"$($failed.Count) of the steps failed."; $failed | ForEach-Object { "  $_" }
+if ($failed.Count) { exit 1 }

@@ -216,13 +216,18 @@ func get(_ url: URL) -> String? { (try? Data(contentsOf: url)).map { String(deco
     #expect(CrashGuard(root: temp["Library"]).begin())
   }
 
+  #if os(Windows)
+  let sleeper = (URL(fileURLWithPath: "C:/Windows/System32/PING.EXE"), ["-n", "20", "127.0.0.1"])
+  #else
+  let sleeper = (URL(fileURLWithPath: "/bin/sleep"), ["20"])
+  #endif
   @Test func crashGuard() throws {
     let a = CrashGuard(root: temp.url)
     #expect(!a.begin()); a.end()
     #expect(!a.begin())
     #expect(CrashGuard(root: temp.url).begin())                               // a never said goodbye
     // Another copy that is still running is not a crash, and keeps its marker.
-    let other = try Process.run(URL(fileURLWithPath: "/bin/sleep"), arguments: ["20"])
+    let other = try Process.run(sleeper.0, arguments: sleeper.1)
     defer { other.terminate() }
     try put(CrashGuard.identity(other.processIdentifier)!, temp["running"])
     let b = CrashGuard(root: temp.url)

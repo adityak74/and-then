@@ -247,6 +247,7 @@ int32_t cw_write(int32_t fd, const void *data, int32_t length) {
   return n == SOCKET_ERROR && WSAGetLastError() == WSAENOTSOCK ? _write(fd, data, length) : n;
 }
 void cw_shutdown(int32_t s) { shutdown((SOCKET)s, SD_BOTH); }
+void cw_shutdown_write(int32_t s) { shutdown((SOCKET)s, SD_SEND); }
 void cw_close(int32_t s) { closesocket((SOCKET)s); }
 void cw_timeout(int32_t s, int reading, int seconds) { DWORD ms = seconds * 1000; setsockopt((SOCKET)s, SOL_SOCKET, reading ? SO_RCVTIMEO : SO_SNDTIMEO, (const char *)&ms, sizeof ms); }
 intptr_t cw_lock_file(const uint16_t *path) {

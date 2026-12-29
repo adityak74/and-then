@@ -1,3 +1,4 @@
+#if os(macOS)
 import AppKit
 import ATCore
 import SwiftUI
@@ -82,3 +83,4 @@ final class Said: @unchecked Sendable {
   init(_ a: [String]) { left = a }
   func next() -> Data { lock.withLock { left.isEmpty ? Data("{}".utf8) : Data(left.removeFirst().utf8) } }
 }
+#endif

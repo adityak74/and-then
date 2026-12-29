@@ -1,9 +1,55 @@
 import Foundation
+#if os(Windows)
+import CWin
+#else
 import Network
+#endif
 import Testing
 import ATCore
 @testable import ATStudio
 
+#if os(Windows)
+/// Stands in for Ollama: answers each path with what it is given and remembers what was asked.
+private final class FakeOllama: @unchecked Sendable {
+  let lock = NSLock(), answers: [String: (Int, String)], url: URL
+  private var asked: [String: [String: Any]] = [:]
+  private let socket: Int32
+  init(_ answers: [String: (Int, String)]) async throws {
+    self.answers = answers
+    var port: UInt16 = 0
+    socket = cw_listen_loopback(&port); url = URL(string: "http://127.0.0.1:\(port)")!
+    let s = socket
+    Thread.detachNewThread { [weak self] in
+      while self != nil {
+        let c = cw_accept(s, 100)
+        if c == -1 { return }
+        if c >= 0 { Thread.detachNewThread { [weak self] in self?.serve(c) } }
+      }
+      cw_close(s)
+    }
+  }
+  func body(_ path: String) -> [String: Any]? { lock.withLock { asked[path] } }
+  private func serve(_ c: Int32) {
+    defer { cw_close(c) }
+    var all = Data(), b = [UInt8](repeating: 0, count: 65_536)
+    while true {
+      let n = cw_read(c, &b, Int32(b.count))
+      guard n > 0 else { return }
+      all.append(contentsOf: b[..<Int(n)])
+      guard let gap = all.range(of: Data("\r\n\r\n".utf8)) else { continue }
+      let head = String(decoding: all[..<gap.lowerBound], as: UTF8.self)
+      let length = head.lowercased().components(separatedBy: "content-length: ").dropFirst().first.flatMap { Int($0.prefix { $0.isNumber }) } ?? 0
+      guard all.count - gap.upperBound >= length else { continue }
+      let path = head.split(separator: " ")[1].description
+      lock.withLock { asked[path] = (try? JSONSerialization.jsonObject(with: Data(all[gap.upperBound...]))) as? [String: Any] ?? [:] }
+      guard let (status, reply) = answers[path] else { while cw_gone(c) == 0 { Thread.sleep(forTimeInterval: 0.02) }; return }      // no answer: a model that never finishes
+      let out = Array("HTTP/1.1 \(status) X\r\nContent-Type: application/json\r\nContent-Length: \(reply.utf8.count)\r\nConnection: close\r\n\r\n\(reply)".utf8)
+      _ = cw_write(c, out, Int32(out.count)); cw_shutdown(c)
+      return
+    }
+  }
+}
+#else
 /// Stands in for Ollama: answers each path with what it is given and remembers what was asked.
 private final class FakeOllama: @unchecked Sendable {
   let lock = NSLock(), answers: [String: (Int, String)]
@@ -36,6 +82,7 @@ private final class FakeOllama: @unchecked Sendable {
     }
   }
 }
+#endif
 private let tags = #"{"models":[{"name":"tale:8b","size":8700000000,"capabilities":["completion","thinking"]},{"name":"big:cloud","size":300,"remote_host":"https://ollama.com:443","capabilities":["completion"]},{"name":"embed:latest","size":9,"capabilities":["embedding"]},{"name":"older:7b","size":5}]}"#
 private func chat(_ content: String, _ why: String = "stop") -> (Int, String) {
   (200, String(decoding: try! JSONSerialization.data(withJSONObject: ["message": ["role": "assistant", "content": content], "done": true, "done_reason": why]), as: UTF8.self))
@@ -79,10 +126,10 @@ private func failure(_ body: () async throws -> Void) async -> String { do { try
   }
   @Test func problemsSayWhatToDo() async throws {
     let gone = try await ollama(nil, show: (404, #"{"error":"model not found"}"#))
-    #expect(await failure { _ = try await studio(gone).look(request(.question)) }.contains("not on this Mac"))
+    #expect(await failure { _ = try await studio(gone).look(request(.question)) }.contains("not on \(Machine.this)"))
     #expect(await failure { _ = try await studio(gone, "").look(request(.question)) }.contains("Choose a model"))
     let away = try await ollama(chat(#"{"question":"x"}"#), show: (200, #"{"remote_host":"https://ollama.com:443","capabilities":["completion"]}"#))
-    #expect(await failure { _ = try await studio(away).look(request(.question)) }.contains("does not run on this Mac"))
+    #expect(await failure { _ = try await studio(away).look(request(.question)) }.contains("does not run on \(Machine.this)"))
     #expect(away.body("/api/chat") == nil)      // nothing was sent
     let long = try await ollama(chat("", "length"))
     #expect(await failure { _ = try await studio(long, think: true).look(request(.question)) }.contains("Think First"))

@@ -38,8 +38,8 @@ let package = Package(
     .executableTarget(name: "andthen-mcp", dependencies: ["ATCore", "ATBridge"] + system),
     .testTarget(name: "ATCoreTests", dependencies: ["ATCore"]),
     .testTarget(name: "ATStoreTests", dependencies: ["ATStore"]),
-    .testTarget(name: "ATStudioTests", dependencies: ["ATStudio"], exclude: ["Fixtures"]),
+    .testTarget(name: "ATStudioTests", dependencies: ["ATStudio"] + system, exclude: ["Fixtures"]),
     .testTarget(name: "ATStoryTests", dependencies: ["ATStory"]),
-    .testTarget(name: "ATBridgeTests", dependencies: ["ATBridge"]),
+    .testTarget(name: "ATBridgeTests", dependencies: ["ATBridge"] + system),
   ] + platform
 )

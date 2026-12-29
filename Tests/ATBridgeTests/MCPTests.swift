@@ -1,5 +1,7 @@
 import Foundation
+#if os(macOS)
 import ImageIO
+#endif
 import Testing
 import ATCore
 @testable import ATBridge
@@ -103,16 +105,20 @@ import ATCore
   }
 
   @Test func opensTheAppOnceForManyCalls() async throws {
-    let h = try Home(start: false), log = h.url.appendingPathComponent("opened"), app = h.url.appendingPathComponent("app")
+    let h = try Home(start: false), log = h.url.appendingPathComponent("opened"), app = h.url.appendingPathComponent("app.cmd")
+    #if os(Windows)
+    try Data("@echo x>>\"\(Win.path(log))\"\r\n".utf8).write(to: app)
+    #else
     try Data("#!/bin/sh\necho x >> \"\(log.path)\"\n".utf8).write(to: app)
     chmod(app.path, 0o755)
+    #endif
     let t = try Tool(h.url, env: ["ANDTHEN_APP": app.path])
     for i in 1...3 { t.send(["jsonrpc": "2.0", "id": i, "method": "tools/call", "params": ["name": "get_state"]]) }
     #expect(await eventually { FileManager.default.fileExists(atPath: log.path) })
     try await Task.sleep(nanoseconds: 300_000_000)
     try h.server.start()
     for _ in 1...3 { #expect(text(t.read() ?? [:]).contains("Mara")) }
-    #expect(try String(contentsOf: log, encoding: .utf8) == "x\n")
+    #expect(try String(contentsOf: log, encoding: .utf8).filter { $0 != "\r" && $0 != "\r\n" && $0 != "\n" } == "x")
     _ = t.finish()
   }
 
@@ -175,6 +181,7 @@ import ATCore
     for t in AgentTools.all { #expect(JSONSerialization.isValidJSONObject(t.definition)) }
   }
 
+  #if os(macOS)      // on Windows a picture that is too large is described, not shrunk
   @Test func shrinksHugePictures() throws {
     let h = try Home(start: false), f = h.url.appendingPathComponent("big.png")
     let c = CGContext(data: nil, width: 3000, height: 2000, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
@@ -185,4 +192,5 @@ import ATCore
     try Data("no".utf8).write(to: f)
     #expect(MCPServer.picture(f.path) == nil)
   }
+  #endif
 }

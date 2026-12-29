@@ -150,6 +150,19 @@ extension Win {
       lock.lock(); over = true; let s = stopped; lock.unlock()
       return box.lock.withLock { Ended(status: Int32(bitPattern: status), out: box.out, err: box.err, stopped: s, late: late) }
     }
+    /// For talking back and forth before `finish`, on a thread that may block.
+    @discardableResult public func write(_ d: Data) -> Bool {
+      d.withUnsafeBytes { b in
+        var n = 0
+        while n < b.count { let w = cw_pipe_write(c.in, b.baseAddress! + n, Int32(min(65_536, b.count - n))); if w <= 0 { return false }; n += Int(w) }
+        return true
+      }
+    }
+    public func read() -> Data? {
+      var b = [UInt8](repeating: 0, count: 65_536)
+      let n = cw_pipe_read(c.out, &b, 65_536)
+      return n > 0 ? Data(b[..<Int(n)]) : nil
+    }
     public func stop() { lock.withLock { if !over { stopped = true; cw_kill(&c) } } }
     private final class Box: @unchecked Sendable { let lock = NSLock(); var out = Data(), err = Data() }
   }

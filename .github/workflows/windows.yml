@@ -40,12 +40,31 @@ jobs:
       - name: Build the core
         run: ./windows/scripts/build.ps1 -Core
       - name: Build the app
+        env:
+          ANDTHEN_GOOGLE_CLIENT: ${{ secrets.ANDTHEN_GOOGLE_CLIENT }}
+          ANDTHEN_GOOGLE_SECRET: ${{ secrets.ANDTHEN_GOOGLE_SECRET }}
         run: ./windows/scripts/build.ps1 -App
+      - name: Build the installer
+        run: ./windows/scripts/build.ps1 -Installer
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: windows-installer, path: dist/And-Then-*, if-no-files-found: error, retention-days: 30, compression-level: 0 }
       - name: Use the app
+        timeout-minutes: 12
         run: ./windows/scripts/drive.ps1 -App dist/AndThen -Out shots
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with: { name: screenshots, path: shots, if-no-files-found: warn, retention-days: 14 }
+  tests:
+    runs-on: windows-2025
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .build
+          key: swift-tests-${{ env.SWIFT }}-${{ hashFiles('Package.swift', 'Sources/**', 'Tests/**', 'windows/Core/**', 'windows/CWin/**', 'windows/CoreTests/**') }}
+          restore-keys: swift-tests-${{ env.SWIFT }}-
+      - name: Install Swift
+        run: ./windows/scripts/install-swift.ps1 -Version $env:SWIFT
       - name: Test the core
-        if: always()
         run: ./windows/scripts/build.ps1 -Test

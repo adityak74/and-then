@@ -20,8 +20,11 @@
     <DefaultLanguage>en-US</DefaultLanguage>
     <SatelliteResourceLanguages>en-US</SatelliteResourceLanguages>
     <InvariantGlobalization>false</InvariantGlobalization>
-    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
-    <DisableXbfGeneration>false</DisableXbfGeneration>
+    <EnableMsixTooling>true</EnableMsixTooling>
+    <ApplicationIcon>AndThen.ico</ApplicationIcon>
+    <Product>And Then</Product>
+    <AssemblyTitle>And Then</AssemblyTitle>
+    <DebugType>none</DebugType>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.WindowsAppSDK.WinUI" Version="2.7.2" />

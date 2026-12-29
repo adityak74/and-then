@@ -1,35 +1,56 @@
+#if os(macOS)
 import AVFoundation
+#endif
 import Foundation
 import Testing
 import ATCore
 @testable import ATStudio
 
-private let sh = URL(fileURLWithPath: "/bin/sh")
-private func message(_ body: () throws -> Void) -> String { do { try body(); return "" } catch { return error.localizedDescription } }
+#if os(Windows)
+// The shell that comes with Git, so that both systems are put through the same tests.
+private let git = (ProcessInfo.processInfo.environment["ProgramFiles"] ?? "C:\\Program Files") + "\\Git\\"
+private let sh = URL(fileURLWithPath: git + "usr\\bin\\sh.exe"), nothing = URL(fileURLWithPath: git + "usr\\bin\\true.exe"), unix = "PATH=/usr/bin:$PATH; "
+private let powershell = URL(fileURLWithPath: "C:/Windows/System32/WindowsPowerShell/v1.0/powershell.exe")
+private func alive(_ marker: String) async -> Bool {
+  let ask = "if (Get-CimInstance Win32_Process | Where-Object { $_.ProcessId -ne $PID -and $_.CommandLine -like '*\(marker.split(separator: " ").last!)*' }) { exit 0 } else { exit 1 }"
+  return (try? await CommandRunner.run(powershell, ["-NoProfile", "-Command", ask]))?.status == 0
+}
+/// The tests' commands are written for a Unix shell. Here they go into a file for Git's.
+private func typed(_ command: String) -> String {
+  guard !command.trimmingCharacters(in: .whitespaces).isEmpty else { return command }
+  let f = FileManager.default.temporaryDirectory.appendingPathComponent("andthen-test-\(UUID().uuidString).sh")
+  try! Data("\(unix)\n\(command)\n".utf8).write(to: f)
+  return "\"\(Win.path(sh))\" \"\(Win.path(f))\""
+}
+#else
+private let sh = URL(fileURLWithPath: "/bin/sh"), nothing = URL(fileURLWithPath: "/usr/bin/true"), unix = ""
 private func alive(_ marker: String) async -> Bool { (try? await CommandRunner.run(URL(fileURLWithPath: "/usr/bin/pgrep"), ["-f", marker]))?.status == 0 }
+private func typed(_ command: String) -> String { command }
+#endif
+private func message(_ body: () throws -> Void) -> String { do { try body(); return "" } catch { return error.localizedDescription } }
 
 /// A length of sleep nobody else is using, so two test runs on one Mac never see each other's processes.
 private func nap(_ seconds: Int) -> String { "sleep \(seconds).\(ProcessInfo.processInfo.processIdentifier)\(UInt32.random(in: 100_000...999_999))" }
 
 @Suite struct RunnerTests {
   @Test func echoesInputInAnEmptyFolder() async throws {
-    let r = try await CommandRunner.run(sh, ["-c", "cat; ls -A | wc -l; echo oops >&2; exit 3"], stdin: Data("héllo\n".utf8))
+    let r = try await CommandRunner.run(sh, ["-c", unix + "cat; ls -A | wc -l; echo oops >&2; exit 3"], stdin: Data("héllo\n".utf8))
     #expect(r.status == 3 && r.output.hasPrefix("héllo\n") && r.output.contains("0") && r.errors == "oops\n")
   }
   @Test func largeOutputAndInputDoNotDeadlock() async throws {
     let big = Data(repeating: 65, count: 6_000_000)
-    let r = try await CommandRunner.run(sh, ["-c", "head -c 3000000 /dev/zero >&2; cat"], stdin: big, timeout: 30)
+    let r = try await CommandRunner.run(sh, ["-c", unix + "head -c 3000000 /dev/zero >&2; cat"], stdin: big, timeout: 30)
     #expect(r.stdout == big && r.stderr.count == 3_000_000)
-    #expect(try await CommandRunner.run(URL(fileURLWithPath: "/usr/bin/true"), [], stdin: big, timeout: 10).status == 0)   // input nobody reads
+    #expect(try await CommandRunner.run(nothing, [], stdin: big, timeout: 10).status == 0)   // input nobody reads
   }
   @Test func timeoutKills() async throws {
     let t = Date(), nap = nap(47)
-    await #expect(throws: CommandFailure.timedOut) { try await CommandRunner.run(sh, ["-c", "trap '' TERM; \(nap); \(nap)"], timeout: 0.4) }
+    await #expect(throws: CommandFailure.timedOut) { try await CommandRunner.run(sh, ["-c", unix + "trap '' TERM; \(nap); \(nap)"], timeout: 0.4) }
     #expect(-t.timeIntervalSinceNow < 4)
     #expect(await !alive(nap))
   }
   @Test func cancellingKillsTheCommandAndItsChildren() async throws {
-    let nap = nap(48), task = Task { try await CommandRunner.run(sh, ["-c", "\(nap) & \(nap); echo done"], timeout: 60) }
+    let nap = nap(48), task = Task { try await CommandRunner.run(sh, ["-c", unix + "\(nap) & \(nap); echo done"], timeout: 60) }
     for _ in 0..<50 where await !alive(nap) { try await Task.sleep(nanoseconds: 50_000_000) }
     let t = Date(); task.cancel()
     await #expect(throws: CancellationError.self) { try await task.value }
@@ -37,7 +58,7 @@ private func nap(_ seconds: Int) -> String { "sleep \(seconds).\(ProcessInfo.pro
     #expect(await !alive(nap))
   }
   @Test func leftoverChildrenDoNotHoldTheAnswer() async throws {
-    let t = Date(), r = try await CommandRunner.run(sh, ["-c", "\(nap(49)) & echo hi"], timeout: 20)
+    let t = Date(), r = try await CommandRunner.run(sh, ["-c", unix + "\(nap(49)) & echo hi"], timeout: 20)
     #expect(r.output == "hi\n" && -t.timeIntervalSinceNow < 4)
   }
   @Test func missingCommand() async {
@@ -46,13 +67,18 @@ private func nap(_ seconds: Int) -> String { "sleep \(seconds).\(ProcessInfo.pro
     #expect(await CommandRunner.find("x; touch /tmp/evil") == nil)
   }
   @Test func childSeesNoKeys() {
+    #if os(Windows)
+    let e = CommandRunner.environment(["Anthropic_Api_Key": "a", "ANTHROPIC_AUTH_TOKEN": "b", "Path": "C:\\x", "HOME": "/h"])
+    #expect(e.count == 2 && e["HOME"] == "/h" && Win.get("PATH", in: e)!.hasSuffix(";C:\\x") && Win.get("PATH", in: e)!.contains("\\.local\\bin"))
+    #else
     let e = CommandRunner.environment(["ANTHROPIC_API_KEY": "a", "ANTHROPIC_AUTH_TOKEN": "b", "PATH": "/bin", "HOME": "/h"])
     #expect(e["ANTHROPIC_API_KEY"] == nil && e["ANTHROPIC_AUTH_TOKEN"] == nil && e["HOME"] == "/h" && e["PATH"]!.contains("/opt/homebrew/bin"))
+    #endif
   }
 }
 
 @Suite struct ModelTests {
-  private func custom(_ c: String) -> Studio { Studio { ModelSettings(provider: .custom, model: "", customCommand: c) } }
+  private func custom(_ c: String) -> Studio { Studio { ModelSettings(provider: .custom, model: "", customCommand: typed(c)) } }
   private let ask = LensRequest(lens: .question, passage: "She set out two cups.", title: "T", kind: .story)
 
   @Test(arguments: [("Claude AI usage limit reached, resets 3pm (Asia/Kolkata)", "usage limit"), ("Invalid API key · Please run /login", "sign in"), ("[claude-code:unrecognized_model]", "Choose another"),
@@ -190,6 +216,16 @@ private func nap(_ seconds: Int) -> String { "sleep \(seconds).\(ProcessInfo.pro
   }
 }
 
+@Suite struct MoodTests {
+  @Test func everyMoodReads() {
+    for v in stride(from: 0, through: 0xFFFFFF, by: 7919) {
+      let t = Tint(String(format: "#%06X", v)), a = Tint.luminance(t.ground), b = Tint.luminance(t.ink)
+      #expect((max(a, b) + 0.05) / (min(a, b) + 0.05) > 10)
+    }
+  }
+}
+
+#if os(macOS)      // pictures and film are made with CoreGraphics and AVFoundation
 @Suite struct ArtTests {
   static func fixture(_ name: String) throws -> Panel {
     let u = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("Fixtures/\(name).json")
@@ -231,12 +267,6 @@ private func nap(_ seconds: Int) -> String { "sleep \(seconds).\(ProcessInfo.pro
     #expect(l.count == 1 && l[0].width == 90 && l[0].height == 120 && Self.pixel(l[0], 3, 60)[1] > 200 && Self.pixel(l[0], 86, 60)[1] > 200)
     for bad in ["../a.png", "link.png", "/etc/passwd", "", ".hidden", "missing.png"] { p.imageFile = bad; #expect(!message { _ = try PanelArt.layers(p, folder: panels, width: 90) }.isEmpty, "\(bad)") }
   }
-  @Test func everyMoodReads() {
-    for v in stride(from: 0, through: 0xFFFFFF, by: 7919) {
-      let t = Tint(String(format: "#%06X", v)), a = Tint.luminance(t.ground), b = Tint.luminance(t.ink)
-      #expect((max(a, b) + 0.05) / (min(a, b) + 0.05) > 10)
-    }
-  }
 }
 
 @Suite struct ReelTests {
@@ -277,3 +307,4 @@ private func nap(_ seconds: Int) -> String { "sleep \(seconds).\(ProcessInfo.pro
   @Test func noPanels() async { await #expect(throws: ATError.self) { try await ReelRenderer.render(title: "", chapter: "", panels: [], folder: URL(fileURLWithPath: "/"), to: URL(fileURLWithPath: "/x")) { _ in } } }
   @Test func directions() { #expect(Words.rightToLeft("«مرحبا» hi") && Words.rightToLeft("שלום") && !Words.rightToLeft("12 hello") && !Words.rightToLeft("日本")) }
 }
+#endif

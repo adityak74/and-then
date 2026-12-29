@@ -1,3 +1,4 @@
+#if os(macOS)      // looks at the pictures through AppKit
 import AppKit
 import AVFoundation
 import Foundation
@@ -72,3 +73,4 @@ import ATCore
     try #require(NSBitmapImageRep(cgImage: c.makeImage()!).representation(using: .jpeg, properties: [.compressionFactor: 0.8])).write(to: to)
   }
 }
+#endif

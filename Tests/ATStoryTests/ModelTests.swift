@@ -1,5 +1,7 @@
 import ATCore
+#if canImport(Combine)
 import Combine
+#endif
 import Foundation
 import Testing
 @testable import ATStory
@@ -28,7 +30,11 @@ import Testing
   @Test func readsSettledTextOnceAndSaves() async throws {
     let m = model(Answers.station)
     var lines: [String] = []
+    #if canImport(Combine)
     let watching = m.$notice.sink { if let n = $0 { lines.append(n.text) } }; defer { watching.cancel() }
+    #else
+    m.onChange = { MainActor.assumeIsolated { if let n = m.notice, n.text != lines.last { lines.append(n.text) } } }; defer { m.onChange = nil }
+    #endif
     m.write(first, .story)
     #expect(calls.prompts.isEmpty)
     m.settle(beat: 0); m.settle(beat: 0)
