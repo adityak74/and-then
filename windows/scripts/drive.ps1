@@ -54,9 +54,14 @@ function Start-App { $script:p = Start-Process $exe -PassThru }
 function Close-App { if ($script:p -and -not $script:p.HasExited) { foreach ($w in Windows) { $x = $null; if ($w.TryGetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern, [ref]$x)) { $x.Close() } }; if (-not $script:p.WaitForExit(10000)) { $script:p.Kill(); throw 'The app did not close by itself.' } } }
 function Step([string]$name, [scriptblock]$body) {
   "== $name"; $t = Get-Date
+  if ($script:p -and $script:p.HasExited -and $script:p.ExitCode -ne 0) { '    starting it again after the step before'; $run = Get-Process AndThen -ErrorAction SilentlyContinue | Where-Object Path -eq "$exe" | Select-Object -First 1; if ($run) { $script:p = $run } else { Start-App; Start-Sleep 4 } }
   try { & $body; "   $([int]((Get-Date) - $t).TotalMilliseconds) ms" } catch { $failed.Add("$name`: $_"); "FAILED $name`: $_ $($_.InvocationInfo.PositionMessage -split "`n" | Select-Object -First 1)"; try { Shot "failed-$($failed.Count)" } catch { } }
 }
 $first = 'The kettle had been on for an hour before anyone noticed.'
+
+# When it ends by itself, Windows keeps a dump, and the debugger on the build machine says where.
+$dumps = Join-Path ([IO.Path]::GetTempPath()) 'andthen-dumps'; New-Item -ItemType Directory -Force $dumps | Out-Null
+if ($env:CI) { $k = 'HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\AndThen.exe'; New-Item -Force $k | Out-Null; Set-ItemProperty $k DumpFolder $dumps; Set-ItemProperty $k DumpType 2 -Type DWord }
 
 Step 'First run' {
   Start-App; Find 'start' 40 | Out-Null; Shot '01-first-run'; Press 'start'; Find 'draft' | Out-Null; Shot '02-first-question'
@@ -145,5 +150,11 @@ if ($script:p -and -not $script:p.HasExited) { $script:p.Kill() }
 Stop-Process $google -ErrorAction SilentlyContinue
 Get-ChildItem -Recurse -File $library -ErrorAction SilentlyContinue | ForEach-Object { "$($_.FullName.Substring($library.Length)) $($_.Length)" }
 foreach ($f in 'errors.log', 'prefs.json') { if (Test-Path "$library/$f") { "--- $f"; Get-Content -Raw "$library/$f" } }
+$cdb = "${env:ProgramFiles(x86)}\Windows Kits\10\Debuggers\x64\cdb.exe"
+foreach ($d in Get-ChildItem $dumps -Filter *.dmp | Select-Object -First 1) {
+  "--- $($d.Name), debugger: $(Test-Path $cdb)"
+  if (Test-Path $cdb) { & $cdb -z $d.FullName -y "srv*$dumps\symbols*https://msdl.microsoft.com/download/symbols" -c '!analyze -v; .ecxr; kc 60; q' 2>&1 | Select-Object -Last 260 }
+  Get-WinEvent -FilterHashtable @{ LogName = 'Application'; Level = 2 } -MaxEvents 4 -ErrorAction SilentlyContinue | ForEach-Object Message
+}
 "$($failed.Count) of the steps failed."; $failed | ForEach-Object { "  $_" }
 if ($failed.Count) { exit 1 }

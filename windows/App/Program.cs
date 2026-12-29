@@ -34,7 +34,7 @@ partial class App(bool background) : Application, IXamlMetadataProvider {
   public XmlnsDefinition[] GetXmlnsDefinitions() => p.GetXmlnsDefinitions();
   MainWindow? window;
   protected override void OnLaunched(LaunchActivatedEventArgs a) {
-    UnhandledException += (_, e) => { Log.Write("App", e.Exception); e.Handled = window != null; };      // a slip in drawing must not take someone's words with it
+    UnhandledException += (_, e) => { Log.Write("App", e.Exception, e.Message); e.Handled = window != null; };      // a slip in drawing must not take someone's words with it
     Resources.MergedDictionaries.Add(new XamlControlsResources());
     // Titles, questions and notes are written as they are typed; Windows would otherwise put its own spelling in.
     var plain = new Style(typeof(TextBox)) { BasedOn = (Style)Resources["DefaultTextBoxStyle"] }; plain.Setters.Add(new Setter(TextBox.IsSpellCheckEnabledProperty, false)); Resources[typeof(TextBox)] = plain;

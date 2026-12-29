@@ -75,13 +75,13 @@ static class Log {
   static readonly Lock gate = new();
   static string? file;
   /// What went wrong, for a bug report. Never the writer's words.
-  public static void Write(string where, Exception e) {
+  public static void Write(string where, Exception e, string? more = null) {
     try {
       lock (gate) {
         file ??= Path.Combine(Environment.GetEnvironmentVariable("ANDTHEN_HOME") is { Length: > 0 } h ? h : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "And Then"), "errors.log");
         Directory.CreateDirectory(Path.GetDirectoryName(file)!);
         if (File.Exists(file) && new FileInfo(file).Length > 1_000_000) File.Delete(file);
-        File.AppendAllText(file, $"{DateTime.UtcNow:s}Z {where}: {e.GetType().Name} 0x{e.HResult:X8}: {e.Message}\n{e.StackTrace}\n");
+        File.AppendAllText(file, $"{DateTime.UtcNow:s}Z {where}: {e.GetType().Name} 0x{e.HResult:X8}: {e.Message}{(more == null || more == e.Message ? "" : " " + more)}\n{e.StackTrace}\n");
       }
     } catch { }
   }

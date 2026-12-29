@@ -75,7 +75,7 @@ import Testing
   }
 
   @Test func writerDecides() async throws {
-    let m = try await RenderTests.model(Drafts.station, Answers.station)
+    let m = try await Made.model(Drafts.station, Answers.station)
     let mira = m.memory.elements.first { $0.name == "Mira Sen" }!, mother = m.memory.elements.first { $0.name == "Aditya's mother" }!
     #expect(m.castForPanels().map(\.name) == ["Mira Sen"])
     m.add("He limps.", as: .look, to: m.memory.elements[0].id)
@@ -92,7 +92,7 @@ import Testing
   }
 
   @Test func agentsOnlySuggest() async throws {
-    let m = try await RenderTests.model(Drafts.station, Answers.station)
+    let m = try await Made.model(Drafts.station, Answers.station)
     func suggest(_ p: [String: Any], _ who: String = "Codex") throws -> [String: Any] { try m.handle(method: "suggest_for_story", params: p, agent: who) }
     let story = try m.handle(method: "get_story", params: [:], agent: "Codex")
     #expect(JSONSerialization.isValidJSONObject(story) && (story["elements"] as? [Any])?.count == m.cast.count)

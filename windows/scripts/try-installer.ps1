@@ -8,6 +8,6 @@ $app = "$env:LOCALAPPDATA\Programs\And Then"; Check (Test-Path "$app\AndThen.exe
 Check (Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\And Then.lnk") 'it is in the Start menu'
 # The agent tool finds the installed app and opens it by itself.
 $s = & "$app\andthen-mcp.exe" call create_project '{"title":"Installed","kind":"story","text":"Hello."}' | Out-String; Check ($s -match '"id"') 'an agent opened the app and made a piece'
-$run = Get-Process AndThen; Check ($run.Path -eq "$app\AndThen.exe") 'the installed copy is running'; $run | Stop-Process; $run.WaitForExit()
+$run = Get-Process AndThen | Where-Object Path -eq "$app\AndThen.exe" | Select-Object -First 1; Check ($null -ne $run) 'the installed copy is running'; $run | Stop-Process; $run.WaitForExit()
 $p = Start-Process "$app\unins000.exe" '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -PassThru -Wait; Start-Sleep 3
 Check (-not (Test-Path "$app\AndThen.exe")) 'removed'; Check ((Get-ChildItem -Recurse $home2 -Filter draft.md).Count -eq 1) 'the writing is still there'
