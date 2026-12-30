@@ -60,7 +60,14 @@ partial class DrawerRoom : Grid {
     if (m.Pieces.Count > open.Count) { s.Children.Add(Ui.Text("Finished", "SubtitleTextBlockStyle", true).Pad(4, 18, 0, 0)); foreach (var p in m.Pieces.Where(p => p.Project.Finished)) s.Children.Add(Row(p, false)); }
     if (m.Trashed > 0) { var t = Ui.Link("Trash", () => _ = Dialogs.Trash(w, m)).Id("trash", m.Trashed == 1 ? "Trash, 1 piece" : $"Trash, {m.Trashed} pieces"); s.Children.Add(t.Pad(0, 14, 0, 0)); }
     if (held != null && s.Children.OfType<Button>().FirstOrDefault(q => AutomationProperties.GetAutomationId(q) == held) is { } same) lead = same;
-    scroll.Content = s; if (y > 0) scroll.ChangeView(null, y, null, true); if (lead != null && here) lead.Loaded += (_, _) => { if (FocusManager.GetFocusedElement(XamlRoot) is not TextBox) lead.Focus(FocusState.Programmatic); owed = false; };
+    scroll.Content = s; if (y > 0) scroll.ChangeView(null, y, null, true); if (lead == null || !here) return;
+    owed = true; due = lead; if (IsLoaded) Give(); lead.Loaded += (_, _) => Give();
+  }
+  Button? due;
+  /// Gives the piece the keyboard at once, not a moment later: by then one may have gone to a button, and would be pulled away from it.
+  public void Give() {
+    if (!owed || due == null || XamlRoot == null) return; UpdateLayout();
+    if (FocusManager.GetFocusedElement(XamlRoot) is TextBox || due.Focus(FocusState.Programmatic)) owed = false;
   }
   StackPanel Empty() {
     var kinds = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Center };

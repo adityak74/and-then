@@ -116,7 +116,7 @@ partial class MainWindow : Window {
     room.Children.Add(r);
     bar.IsBackButtonVisible = settings || model.Screen == Screen.Writing; bar.IsBackButtonEnabled = true;
     bar.Title = settings ? "Settings" : model.Screen == Screen.Writing ? "" : "And Then"; bar.Content = model.Screen == Screen.Writing && !settings ? titled : null;
-    Titled(); Tools();
+    Titled(); Tools(); (r as DrawerRoom)?.Give();
     if (writing != null) foreach (var p in new[] { Part.Bar, Part.Foot, Part.Side, Part.Card, Part.Word, Part.Notes, Part.Find }) writing.Show(p);
   }
   readonly Grid titled = new() { ColumnSpacing = 8, HorizontalAlignment = HorizontalAlignment.Left };
