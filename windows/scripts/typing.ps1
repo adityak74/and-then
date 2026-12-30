@@ -1,0 +1,32 @@
+# Types fast and at a person's pace, and compares what was typed with what is on disk, letter by letter.
+param([string]$App = 'dist/AndThen', [string[]]$Ways = @(''), [int]$Rounds = 3)
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms
+Add-Type -Namespace T -Name U -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);'
+$A = [System.Windows.Automation.AutomationElement]; $exe = "$(Resolve-Path "$App/AndThen.exe")"; $lost = 0; $env:ANDTHEN_AGENT = 'Scout'
+$story = 'The neighbour liked the colour of teh harbour, and its *grey* light. She recieved nothing; "Late again," he said. '
+$script = "INT. KITCHEN - NIGHT`n`nThe kettle boils. MARA does not look at it.`n`nMARA`n(to nobody)`nYou could have rung.`n`nBEN`nI could have. The harbour was closed.`n`n"
+function Escaped([string]$s) { ($s.ToCharArray() | ForEach-Object { if ($_ -eq "`n") { '{ENTER}' } elseif ('+^%~(){}[]'.Contains($_)) { "{$_}" } else { "$_" } }) }
+function Look([string]$id) { foreach ($w in $A::RootElement.FindAll('Children', [System.Windows.Automation.PropertyCondition]::new($A::ProcessIdProperty, $p.Id))) { $e = $w.FindFirst('Descendants', [System.Windows.Automation.PropertyCondition]::new($A::AutomationIdProperty, $id)); if ($e) { if ($w.Current.NativeWindowHandle) { [T.U]::SetForegroundWindow([IntPtr]$w.Current.NativeWindowHandle) | Out-Null }; return $e } } }
+function Await([string]$id) { for ($n = 0; $n -lt 150; $n++) { $e = Look $id; if ($e) { return $e }; Start-Sleep -Milliseconds 200 }; throw "Nothing called '$id' appeared." }
+foreach ($way in $Ways) {
+  $env:ANDTHEN_TRY = $way; $env:ANDTHEN_HOME = Join-Path ([IO.Path]::GetTempPath()) "typing-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
+  $p = Start-Process $exe -PassThru; (Await 'start').GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Await 'draft' | Out-Null; Start-Sleep 1
+  foreach ($kind in 'story', 'screenplay') {
+    foreach ($round in 1..($Rounds + 1)) {
+      $made = & "$App/andthen-mcp.exe" call create_project "{`"title`":`"Typing`",`"kind`":`"$kind`"}" | Out-String; $id = [regex]::Match($made, '"id"\s*:\s*"([^"]+)"').Groups[1].Value; & "$App/andthen-mcp.exe" call open_project "{`"id`":`"$id`"}" | Out-Null
+      Start-Sleep 1; (Await 'draft').SetFocus(); Start-Sleep -Milliseconds 300
+      $want = if ($kind -eq 'story') { $story * 3 } else { $script * 3 }; $keys = Escaped $want; $t = Get-Date
+      if ($round -le $Rounds) { [System.Windows.Forms.SendKeys]::SendWait(-join $keys); $pace = 'fast' } else { foreach ($k in $keys) { [System.Windows.Forms.SendKeys]::SendWait($k); Start-Sleep -Milliseconds 50 }; $pace = 'at a pace' }
+      $ms = [int](((Get-Date) - $t).TotalMilliseconds / $want.Length); Start-Sleep 3
+      $file = Get-ChildItem "$env:ANDTHEN_HOME/Library/$id" -Filter 'draft.*' | Select-Object -First 1; $got = [IO.File]::ReadAllText($file.FullName)
+      if ($got -ceq $want) { "    ok: $way $kind, $pace, $ms ms a key" } else {
+        $lost++; $i = 0; while ($i -lt $got.Length -and $i -lt $want.Length -and $got[$i] -ceq $want[$i]) { $i++ }; $f = [Math]::Max(0, $i - 15)
+        "    NOT THE SAME: $way $kind, $pace, $ms ms a key: $($want.Length) letters typed, $($got.Length) kept; typed …$($want.Substring($f, [Math]::Min(45, $want.Length - $f)))… kept …$($got.Substring($f, [Math]::Min(45, $got.Length - $f)))…".Replace("`n", '|')
+      }
+    }
+  }
+  if (-not $p.HasExited) { $p.Kill(); $p.WaitForExit() }
+}
+$env:ANDTHEN_TRY = $null
+"$lost of the rounds were not kept as typed."; if ($lost) { exit 1 }

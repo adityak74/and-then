@@ -44,7 +44,7 @@ partial class Draft : Grid {
     foreach (var e in new UIElement[] { shade, sheet, lines, margin }) paper.Children.Add(e);
     AutomationProperties.SetAutomationId(Box, "draft"); AutomationProperties.SetName(Box, "Draft");
     Box.AcceptsReturn = true; Box.TextWrapping = TextWrapping.Wrap; Box.BorderThickness = new(0); Box.CornerRadius = new(0);
-    Box.IsTextPredictionEnabled = false; Box.IsSpellCheckEnabled = true; Box.ClipboardCopyFormat = RichEditClipboardFormat.PlainText;
+    Box.IsTextPredictionEnabled = false; Box.IsSpellCheckEnabled = way != "nospell"; Box.ClipboardCopyFormat = RichEditClipboardFormat.PlainText;
     Box.DisabledFormattingAccelerators = DisabledFormattingAccelerators.All; Box.SelectionFlyout = null; Box.IsTabStop = true; Box.UseSystemFocusVisuals = false;
     Box.HorizontalAlignment = HorizontalAlignment.Stretch; Box.VerticalAlignment = VerticalAlignment.Stretch;
     var clear = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
@@ -55,7 +55,7 @@ partial class Draft : Grid {
     Box.SelectionChanged += (_, _) => { if (quiet) return; var s = Selection; if (Box.Document.GetRange(0, int.MaxValue).EndPosition is var n && (n == Text.Length || n == Text.Length + 1)) before = s;      // else the box is ahead of what was heard, and this caret belongs to the next change
       Selected?.Invoke(); };
     Box.TextCompositionStarted += (_, _) => composing = true;
-    Box.TextCompositionEnded += (_, _) => { composing = false; Heard(); if (late is { } l) { late = null; Restyle(l); } };
+    Box.TextCompositionEnded += (_, _) => { composing = false; Heard(); Soon(); };
     Box.Paste += (_, e) => { e.Handled = true; _ = Paste(); };
     Box.PreviewKeyDown += Keys;
     Box.Loaded += (_, _) => { Hook(); if (undressed) { undressed = false; Whole(Selection.At); } else if (rest != null && !going) { going = true; Next(); } };
@@ -80,7 +80,7 @@ partial class Draft : Grid {
   string Read() { Box.Document.GetText(TextGetOptions.None, out var t); return (t.EndsWith('\r') ? t[..^1] : t).Replace('\r', '\n').Replace('\v', '\n'); }
 
   public void Load(string text, bool screenplay, int? caret) {
-    var t0 = DateTime.UtcNow; rest = null; undressed = false;
+    var t0 = DateTime.UtcNow; rest = null; late = null; swaps.Clear(); undressed = false;
     this.screenplay = screenplay; styler = new(Spec, screenplay);
     undo.Clear(); redo.Clear(); marks = [];
     Text = Clean(text); quiet = true;
@@ -95,7 +95,7 @@ partial class Draft : Grid {
     if (quiet) return;
     var now = Read(); var was = Text;
     if (now == was) return;
-    if (Corrected(was, now) is { } typed) { now = typed; quiet = true; Box.Document.BatchDisplayUpdates(); PutBack(typed); Box.Document.ApplyDisplayUpdates(); quiet = false; }
+    var swap = composing || before.Length > 0 || (DateTime.UtcNow - struck).TotalMilliseconds > 1500 ? null : OwnWord(was, now, before.At, Math.Min(Box.Document.Selection.StartPosition, now.Length));
     int a = was.AsSpan().CommonPrefixLength(now), z = 0, room = Math.Min(was.Length, now.Length) - a;
     // Typing the same letter twice looks the same in either place; the caret says which it was.
     var caret = Box.Document.Selection.StartPosition; if (now.Length > was.Length && a > caret - (now.Length - was.Length) && caret - (now.Length - was.Length) >= 0) { a = caret - (now.Length - was.Length); room = Math.Min(was.Length, now.Length) - a; }
@@ -103,36 +103,51 @@ partial class Draft : Grid {
     var gone = was[a..(was.Length - z)]; var come = now[a..(now.Length - z)];
     Text = now;
     Remember(a, gone, come, null);
-    After(a, gone, come); before = Selection;
+    After(a, gone, come, true); before = Selection;
+    if (swap is { } x) { swaps.Add(x); Soon(); }
   }
-  /// Windows may swap a word it takes for a mistake when one types the space after it, such as a British spelling. Nobody asked for that here, so the
-  /// writer's own word goes back. A spelling chosen from the menu is the writer's own act and stays. Null when nothing was swapped.
-  string? Corrected(string was, string now) {
-    if (composing || before.Length > 0 || before.At > was.Length || (DateTime.UtcNow - struck).TotalMilliseconds > 400) return null;
-    return OwnWord(was, now, before.At, Math.Min(Box.Document.Selection.StartPosition, now.Length));
-  }
-  /// `at` is where the caret was in `was`, `come` where it is in `now`. Everything typed since is kept; when it cannot be told apart from the swap, nothing is put back.
-  public static string? OwnWord(string was, string now, int at, int come) {
+  /// Windows may swap a word it takes for a mistake once it is followed by a space, such as a British spelling. Nobody asked for that here, so the
+  /// writer's own word goes back in the next pause. A spelling chosen from the menu is the writer's own act and stays.
+  /// `at` is where the caret was in `was`, `come` where it is in `now`. Null when nothing was swapped, or when it cannot be told apart from what was typed.
+  public static (Span Range, string Theirs, string Own)? OwnWord(string was, string now, int at, int come) {
     static bool Letter(char c) => char.IsLetterOrDigit(c) || c is '\'' or '’';
     if (at > was.Length || come > now.Length || !was.AsSpan(at).SequenceEqual(now.AsSpan(come))) return null;          // something after the caret changed too
     int end = at; while (end > 0 && !Letter(was[end - 1])) end--;
     int start = end; while (start > 0 && Letter(was[start - 1])) start--;
     if (start == end || come <= start || !was.AsSpan(0, start).SequenceEqual(now.AsSpan(0, start))) return null;          // only the last word can have been swapped
     int stop = start; while (stop < come && Letter(now[stop])) stop++;
-    var word = was[start..end]; var tail = now[stop..come]; var had = was[end..at];
-    if (stop == start || now[start..stop] == word || tail.Length <= had.Length || !tail.StartsWith(had, StringComparison.Ordinal) || tail.Any(Letter)) return null;
-    return string.Concat(was.AsSpan(0, end), tail, was.AsSpan(at));
+    var own = was[start..end]; var theirs = now[start..stop]; var tail = now[stop..come]; var had = was[end..at];
+    if (theirs == "" || theirs == own || tail == "" || !tail.StartsWith(had, StringComparison.Ordinal) || tail.Any(Letter)) return null;
+    return (new(start, theirs.Length), theirs, own);
   }
-  void PutBack(string text) {
-    var now = Read(); int a = now.AsSpan().CommonPrefixLength(text), z = 0; while (z < Math.Min(now.Length, text.Length) - a && now[^(z + 1)] == text[^(z + 1)]) z++;
-    var end = Box.Document.Selection.StartPosition + text.Length - now.Length; Box.Document.GetRange(a, now.Length - z).SetText(TextSetOptions.None, text[a..(text.Length - z)].Replace('\n', '\r')); Box.Document.Selection.SetRange(end, end);
+  /// The box takes keys in on its own time, and may drop one when its text or looks are changed at that moment. So nothing is touched while one types; this runs in the first short pause.
+  readonly List<(Span Range, string Theirs, string Own)> swaps = [];
+  Microsoft.UI.Dispatching.DispatcherQueueTimer? pause;
+  static readonly string way = Environment.GetEnvironmentVariable("ANDTHEN_TRY") ?? "";
+  void Soon() {
+    if (way == "now") { Paused(); return; } if (way == "never") return;
+    if (pause == null) { pause = DispatcherQueue.CreateTimer(); pause.Interval = TimeSpan.FromMilliseconds(45); pause.IsRepeating = false; pause.Tick += (_, _) => { try { Paused(); } catch (Exception e) { Log.Write("Pause", e); } }; }
+    pause.Stop(); pause.Start();
+  }
+  void Paused() {
+    if (Closed || composing) return;
+    foreach (var x in swaps.ToList()) {
+      if (x.Range.End > Text.Length || Text.Substring(x.Range.At, x.Range.Length) != x.Theirs) continue;
+      var s = Selection; if (s.At < x.Range.End) continue;
+      swaps.Remove(x); Remember(x.Range.At, x.Theirs, x.Own, "Own word"); undo.Peek().Silent = true;
+      var by = x.Own.Length - x.Theirs.Length; Put(x.Range.At, x.Theirs, x.Own); Select(new(s.At + by, s.Length));
+    }
+    swaps.Clear();
+    if (late is { } l) { late = null; Restyle(styler.Reach(new(l.At, Math.Min(l.Length, Text.Length - l.At)), Text), true); }
   }
   DateTime struck = DateTime.MinValue;
-  void After(int at, string gone, string come) {
+  void After(int at, string gone, string come, bool typed = false) {
     if (rest is { } left) rest = Shift(left, at, gone.Length, come.Length);
     marks = [.. marks.Select(m => m with { Range = Shift(m.Range, at, gone.Length, come.Length) ?? new(at, 0) }).Where(m => m.Range.Length > 0)];
     var r = new Span(at, come.Length);
-    if (composing) late = late is { } l ? new(Math.Min(l.At, at), Math.Max(l.End, r.End) - Math.Min(l.At, at)) : r;
+    late = late is { } l ? Shift(l, at, gone.Length, come.Length) : null; for (var i = swaps.Count; i-- > 0;) if (Shift(swaps[i].Range, at, gone.Length, come.Length) is { } x) swaps[i] = swaps[i] with { Range = x }; else swaps.RemoveAt(i);
+    if (composing || typed && !Simple(at, gone, come)) { late = late is { } m ? new(Math.Min(m.At, at), Math.Max(m.End, r.End) - Math.Min(m.At, at)) : r; Soon(); }
+    else if (typed) { }
     else if (come.Length > Turn * 4) Whole(at);
     else if (!Simple(at, gone, come)) Restyle(styler.Reach(r, Text), true);
     Edited?.Invoke(r, come.Length - gone.Length);
@@ -181,7 +196,7 @@ partial class Draft : Grid {
 
   // MARK: Undo. Steps are made of what one does without stopping, as in other editors.
 
-  class Step { public int At; public string Gone = "", Come = ""; public Span Before; public DateTime Time; public string? Name; public Action? Undone; }
+  class Step { public int At; public string Gone = "", Come = ""; public Span Before; public DateTime Time; public string? Name; public Action? Undone; public bool Silent; }
   readonly Stack<Step> undo = new(), redo = new();
   Span before;
   void Remember(int at, string gone, string come, string? name) {
@@ -196,8 +211,8 @@ partial class Draft : Grid {
   /// Runs when the last step is taken back.
   public void OnUndo(Action f) { if (undo.TryPeek(out var u)) u.Undone = f; }
   public bool CanUndo => undo.Count > 0; public bool CanRedo => redo.Count > 0;
-  public void Undo() { if (!undo.TryPop(out var u)) return; Put(u.At, u.Come, u.Gone); Select(u.Before.End <= Text.Length ? u.Before : new(u.At + u.Gone.Length, 0)); Show(Selection.At); redo.Push(u); u.Undone?.Invoke(); }
-  public void Redo() { if (!redo.TryPop(out var u)) return; Put(u.At, u.Gone, u.Come); Select(new(u.At + u.Come.Length, 0)); Show(Selection.At); undo.Push(u); }
+  public void Undo() { if (!undo.TryPop(out var u)) return; Put(u.At, u.Come, u.Gone); Select(u.Before.End <= Text.Length ? u.Before : new(u.At + u.Gone.Length, 0)); Show(Selection.At); redo.Push(u); u.Undone?.Invoke(); if (u.Silent) Undo(); }
+  public void Redo() { if (!redo.TryPop(out var u)) return; Put(u.At, u.Gone, u.Come); Select(new(u.At + u.Come.Length, 0)); Show(Selection.At); undo.Push(u); if (redo.TryPeek(out var next) && next.Silent) Redo(); }
 
   void Keys(object _, KeyRoutedEventArgs e) {
     bool Down(VirtualKey k) => InputKeyboardSource.GetKeyStateForCurrentThread(k).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);

@@ -46,7 +46,7 @@ partial class MainWindow : Window {
     AppWindow.Closing += Closing;
     root.PointerMoved += (_, _) => model.Stir();
     // The page needs a width before words are put on it: without one a long piece is broken into a line for every word, and takes ten seconds instead of one.
-    var begun = false; root.Loaded += (_, _) => { if (begun) return; begun = true; root.UpdateLayout(); model.Start(); Show(Part.Screen); };
+    var begun = false; root.Loaded += (_, _) => { if (begun) return; begun = true; DispatcherQueue.Later("Start", () => { root.UpdateLayout(); model.Start(); Show(Part.Screen); }); };
     if (background) AppWindow.Show(false); else Activate();
   }
   public XamlRoot Root => root.XamlRoot;

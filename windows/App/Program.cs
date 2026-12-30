@@ -28,7 +28,12 @@ static partial class Program {
 }
 
 /// Work that goes on after waiting comes back to the window's thread through here, with the same care as Ui.Later.
-class Careful(Microsoft.UI.Dispatching.DispatcherQueue q) : SynchronizationContext {
+/// It also waits for locks without letting window messages in: .NET would otherwise do so on this thread, and WinUI ends the app when that happens in the middle of its own work.
+partial class Careful : SynchronizationContext {
+  readonly Microsoft.UI.Dispatching.DispatcherQueue q;
+  public Careful(Microsoft.UI.Dispatching.DispatcherQueue q) { this.q = q; SetWaitNotificationRequired(); }
+  [System.Runtime.InteropServices.LibraryImport("kernel32")] private static partial int WaitForMultipleObjectsEx(int n, [System.Runtime.InteropServices.In] nint[] h, [System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)] bool all, int ms, [System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)] bool alertable);
+  public override int Wait(nint[] h, bool all, int ms) => WaitForMultipleObjectsEx(h.Length, h, all, ms, false);
   public override void Post(SendOrPostCallback d, object? state) => q.Later("Waiting", () => { var was = Current; SetSynchronizationContext(this); try { d(state); } finally { SetSynchronizationContext(was); } });
   public override void Send(SendOrPostCallback d, object? state) => throw new NotSupportedException();
   public override SynchronizationContext CreateCopy() => this;
