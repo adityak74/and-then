@@ -247,9 +247,16 @@ partial class Draft : Grid {
   readonly List<Face> allFaces = [new(false, false, false, Role.Ink, 0)]; readonly List<Shape> allShapes = [default]; List<int> faces = [-1], shapes = [-1];
   static int Of<T>(List<T> all, T one) { var i = all.IndexOf(one); if (i < 0) { i = all.Count; all.Add(one); } return i; }
   void Unknown() { faces = [.. Enumerable.Repeat(-1, Text.Length + 1)]; shapes = [.. faces]; }
-  /// Follows a change of the text. Typed letters look like the one before them; where that is not certain they count as not known.
+  /// How some letters look in the box: one of the looks known here, or -1. Only reads.
+  int Seen(int at, int n) {
+    var c = Box.Document.GetRange(at, at + n).CharacterFormat; var bold = c.Bold; var italic = c.Italic; var size = c.Size; var color = c.ForegroundColor; var code = c.Name == "Consolas" && Family != "Consolas";      // the box has names of its own for fonts that come with the app
+    for (var i = 0; i < allFaces.Count; i++) { var w = allFaces[i]; if (bold == (w.Bold ? FormatEffect.On : FormatEffect.Off) && italic == (w.Italic ? FormatEffect.On : FormatEffect.Off) && Math.Abs(size - Points(w.Size == 0 ? Spec.Size : w.Size)) < 0.3 && color == Paint(w.Role) && code == (w.Code && Family != "Consolas")) return i; }
+    return -1;
+  }
+  void Wear(ITextCharacterFormat x, Face w) { x.Name = w.Code ? "Consolas" : Family; x.Size = Points(w.Size == 0 ? Spec.Size : w.Size); x.Bold = w.Bold ? FormatEffect.On : FormatEffect.Off; x.Italic = w.Italic ? FormatEffect.On : FormatEffect.Off; x.ForegroundColor = Paint(w.Role); }
+  /// Follows a change of the text.
   void Moves(int at, string gone, string come, bool typed) {
-    int before = at > 0 ? at - 1 : -1; var from = at; var sure = typed && gone.Length == 0 && at < faces.Count && (before < 0 || faces[before] == faces[at]); int f = sure ? faces[at] : typed && gone.Length == 0 && before >= 0 && Text[before] != '\n' && at + come.Length < Text.Length && Text[at + come.Length] == '\n' ? faces[before] : -1, s = at < shapes.Count ? shapes[at] : -1;
+    int f = typed && come.Length is > 0 and < 40 && !composing ? Seen(at, come.Length) : -1, s = at < shapes.Count ? shapes[at] : -1;
     faces.RemoveRange(at, gone.Length); shapes.RemoveRange(at, gone.Length);
     if (gone.Contains('\n')) { var p = Styler.Around(Text, at); int a = Math.Min(p.At, at), z = Math.Min(shapes.Count, at + (p.End - Math.Min(p.End, at + come.Length)) + 1); if (shapes.GetRange(a, z - a).Distinct().Count() > 1) { for (var i = a; i < z; i++) shapes[i] = -1; s = -1; } }
     faces.InsertRange(at, Enumerable.Repeat(f, come.Length)); shapes.InsertRange(at, Enumerable.Repeat(typed || come.Length < 200 ? s : -1, come.Length));
@@ -274,11 +281,13 @@ partial class Draft : Grid {
         for (var i = 0; i < want.Length;) {
           var face = Of(allFaces, want[i]); if (faces[q.At + i] == face) { i++; continue; }
           var j = i + 1; while (j < want.Length && want[j] == want[i] && faces[q.At + j] != face) j++;
-          Touch(); var x = d.GetRange(q.At + i, q.At + j).CharacterFormat; var w = want[i]; x.Name = w.Code ? "Consolas" : Family; x.Size = Points(w.Size == 0 ? Spec.Size : w.Size); x.Bold = w.Bold ? FormatEffect.On : FormatEffect.Off; x.Italic = w.Italic ? FormatEffect.On : FormatEffect.Off; x.ForegroundColor = Paint(w.Role);
+          Touch(); Wear(d.GetRange(q.At + i, q.At + j).CharacterFormat, want[i]);
+          // The caret has a look of its own, which the next letter takes; it does not follow by itself.
+          if (d.Selection is { } at && at.StartPosition == at.EndPosition && at.StartPosition > q.At + i && at.StartPosition <= q.At + j) Wear(at.CharacterFormat, want[i]);
           for (; i < j; i++) faces[q.At + i] = face;
         }
       }
-    } catch (Exception e) { Log.Write("Restyle", e); } finally { if (begun) { d.ApplyDisplayUpdates(); quiet = was; } }
+    } catch (Exception e) { Log.Write("Restyle", e); } finally { if (begun) { d.ApplyDisplayUpdates(); quiet = was; Log.Took("Touched", DateTime.UtcNow); } }
   }
 
   // MARK: Spelling. Windows' checker reads what is in sight once the writer pauses; words it does not know get a red line, and nothing is changed.
