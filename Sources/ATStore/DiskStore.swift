@@ -126,7 +126,7 @@ public final class DiskStore: DraftStore, @unchecked Sendable {
       try fm.createDirectory(at: trashFolder, withIntermediateDirectories: true)
       var to = trashFolder.appendingPathComponent(id)
       if fm.fileExists(atPath: to.path) { to = trashFolder.appendingPathComponent("\(id)~\(UUID().uuidString.prefix(8))") }
-      try fm.moveItem(at: dir, to: to)
+      try Files.steady { try fm.moveItem(at: dir, to: to) }
       #if os(Windows)
       try? fm.setAttributes([.modificationDate: Date()], ofItemAtPath: to.path)
       #endif
@@ -162,9 +162,9 @@ public final class DiskStore: DraftStore, @unchecked Sendable {
       var to = library.appendingPathComponent(entry.original, isDirectory: true)
       if fm.fileExists(atPath: to.path) {
         if metadata(entry.original) != nil { p.id = UUID().uuidString.lowercased(); to = library.appendingPathComponent(p.id, isDirectory: true) }
-        else { try fm.moveItem(at: to, to: trashFolder.appendingPathComponent("\(entry.original)~\(UUID().uuidString.prefix(8))")) }    // scraps without a draft
+        else { try Files.steady { try fm.moveItem(at: to, to: trashFolder.appendingPathComponent("\(entry.original)~\(UUID().uuidString.prefix(8))")) } }    // scraps without a draft
       }
-      try fm.moveItem(at: from, to: to)
+      try Files.steady { try fm.moveItem(at: from, to: to) }
       if p.id != entry.original { try writeJSON(p, to.appendingPathComponent("project.json")) }
       seen[p.id] = nil
       return p

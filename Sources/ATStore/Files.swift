@@ -36,6 +36,16 @@ enum Files {
     #endif
   }
 
+  /// Windows refuses to move or replace what a virus scanner, the search index or a cloud app is just reading, so a refusal is tried again for a second.
+  static func steady<T>(_ work: () throws -> T) throws -> T {
+    #if os(Windows)
+    for _ in 0..<20 {
+      do { return try work() } catch let e as CocoaError where e.code == .fileWriteNoPermission || e.code == .fileReadNoPermission { Thread.sleep(forTimeInterval: 0.05) }
+    }
+    #endif
+    return try work()
+  }
+
   /// Written to the side, flushed to disk, then renamed over the old file: a crash leaves either the old text or the new.
   static func write(_ data: Data, to url: URL, staging: URL) throws {
     let fm = FileManager.default

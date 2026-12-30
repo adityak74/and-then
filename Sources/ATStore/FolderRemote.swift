@@ -60,6 +60,6 @@ public struct FolderRemote: RemoteStore {
   public func write(_ path: String, _ data: Data) async throws {
     let url = try Files.resolve(path, in: folder)
     try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-    try data.write(to: url, options: .atomic)
+    try Files.steady { try data.write(to: url, options: .atomic) }
   }
 }
