@@ -22,6 +22,9 @@ partial class Wrap : Microsoft.UI.Xaml.Controls.Panel {
 
 /// Short words for making Windows' own controls.
 static class Ui {
+  /// Runs something on the window's thread a little later. WinUI ends the whole app when a slip escapes from there, without asking anyone, so it stops here.
+  public static bool Later(this Microsoft.UI.Dispatching.DispatcherQueue q, string what, Action f, bool idle = false) =>
+    q.TryEnqueue(idle ? Microsoft.UI.Dispatching.DispatcherQueuePriority.Low : Microsoft.UI.Dispatching.DispatcherQueuePriority.Normal, () => { try { f(); } catch (Exception e) { Log.Write(what, e); } });
   public static T Find<T>(DependencyObject o) where T : DependencyObject => FindAll<T>(o).FirstOrDefault()!;
   public static IEnumerable<T> FindAll<T>(DependencyObject o) where T : DependencyObject {
     for (var i = 0; i < VisualTreeHelper.GetChildrenCount(o); i++) {

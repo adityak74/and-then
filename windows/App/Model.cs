@@ -205,12 +205,12 @@ partial class Model {
           if (disk != null && disk != was && disk != text) {
             Core.Now("takeSnapshot", new { id, reason = "From another device" });
             Core.Now("create", new { title = p.Title + " (from another device)", kind = p.Kind, text = disk });
-            ui.TryEnqueue(() => { SaidTwice(1); After("sync", 5, () => Sync(false)); });
+            ui.Later("Saved elsewhere", () => { SaidTwice(1); After("sync", 5, () => Sync(false)); });
           }
         }
         Core.Now("saveText", new { id, text }); stuck = null;
       } catch (Exception e) { stuck = text; failed = e; }
-      ui.TryEnqueue(() => Wrote(id, n, failed));
+      ui.Later("Wrote", () => Wrote(id, n, failed));
     }, TaskScheduler.Default);
   }
   void Wrote(string id, int n, Exception? failed) {

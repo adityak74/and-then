@@ -60,6 +60,6 @@ partial class Strip : Grid {
   /// Keeps the panel for the passage one is in where it can be seen.
   public void Follow() {
     if (m.CaretBeat is not { } b || b.Id == followed) return; followed = b.Id; var near = slots.Keys.Where(k => k <= b.Id).DefaultIfEmpty(-1).Max(); if (near < 0) return;
-    DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => { if (slots.TryGetValue(near, out var v) && v.IsLoaded) v.StartBringIntoView(new() { VerticalAlignmentRatio = 0.3 }); });
+    DispatcherQueue.Later("Strip", () => { if (slots.TryGetValue(near, out var v) && v.IsLoaded) v.StartBringIntoView(new() { VerticalAlignmentRatio = 0.3 }); }, true);
   }
 }

@@ -21,23 +21,25 @@ partial class MainWindow : Window {
   readonly StackPanel notices = new() { Spacing = 8, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top, Margin = new(24, 8, 24, 0) };
   readonly TextBox title = new() { MinWidth = 120, MaxWidth = 320, BorderThickness = new(0), PlaceholderText = "Title", VerticalAlignment = VerticalAlignment.Center };
   readonly TextBlock count = new() { VerticalAlignment = VerticalAlignment.Center, Opacity = 0.72, TextTrimming = TextTrimming.CharacterEllipsis };
+  /// What stays until one has read it has a place of its own, so that it never covers the writing.
+  readonly StackPanel lasting = new() { Spacing = 8, HorizontalAlignment = HorizontalAlignment.Center };
   readonly Border drop = new() { BorderThickness = new(3), CornerRadius = new(8), Margin = new(6), IsHitTestVisible = false, Visibility = Visibility.Collapsed };
   WritingRoom? writing; bool settings, closing;
 
   public MainWindow(bool background) {
     Title = "And Then"; SystemBackdrop = new MicaBackdrop(); ExtendsContentIntoTitleBar = true;
-    root.RowDefinitions.Add(new() { Height = GridLength.Auto }); root.RowDefinitions.Add(new() { Height = new(1, GridUnitType.Star) });
-    root.Children.Add(bar.At(0)); root.Children.Add(room.At(1)); root.Children.Add(notices.At(1)); root.Children.Add(drop.At(1)); Grid.SetRow(drop, 0); Grid.SetRowSpan(drop, 2);
+    root.RowDefinitions.Add(new() { Height = GridLength.Auto }); root.RowDefinitions.Add(new() { Height = GridLength.Auto }); root.RowDefinitions.Add(new() { Height = new(1, GridUnitType.Star) });
+    root.Children.Add(bar.At(0)); root.Children.Add(lasting.At(1)); root.Children.Add(room.At(2)); root.Children.Add(notices.At(2)); root.Children.Add(drop); Grid.SetRowSpan(drop, 3);
     Content = root; SetTitleBar(bar);
     if (AppWindow.TitleBar is { } t) t.PreferredHeightOption = TitleBarHeightOption.Tall;
     var icon = Path.Combine(AppContext.BaseDirectory, "AndThen.ico"); if (File.Exists(icon)) { AppWindow.SetIcon(icon); bar.IconSource = new ImageIconSource { ImageSource = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new(icon)) }; }
     title.Id("title", "Title"); title.Resources["TextControlBackground"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
     title.LostFocus += (_, _) => model.Rename(title.Text); title.KeyDown += (_, e) => { if (e.Key == VirtualKey.Enter) model.FocusText(); else if (e.Key == VirtualKey.Escape) { title.Text = model.Project?.Title ?? ""; model.FocusText(); e.Handled = true; } };
     bar.BackRequested += (_, _) => Back(); bar.RightHeader = tools; count.Id("count");
-    AutomationProperties.SetLiveSetting(notices, AutomationLiveSetting.Polite);
-    model.Changed += p => { try { Show(p); } catch (Exception e) { Log.Write("Show " + p, e); } };
+    AutomationProperties.SetLiveSetting(notices, AutomationLiveSetting.Polite); AutomationProperties.SetLiveSetting(lasting, AutomationLiveSetting.Polite);
+    model.Changed += p => { if (closing) return; try { Show(p); } catch (Exception e) { Log.Write("Show " + p, e); } };
     model.Attention = Forward; model.ShowHistory = p => _ = Dialogs.History(this, model, p); model.Picture = Picture;
-    root.ActualThemeChanged += (_, _) => DispatcherQueue.TryEnqueue(() => { Theme(); Room(); }); Theme();
+    root.ActualThemeChanged += (_, _) => DispatcherQueue.Later("Theme", () => { if (closing) return; Theme(); Room(); }); Theme();
     var access = new Windows.UI.ViewManagement.AccessibilitySettings(); model.Strong = access.HighContrast;
     Shortcuts(); Dropping(); Place(background);
     Activated += (_, e) => { if (e.WindowActivationState == WindowActivationState.Deactivated) model.Settle(); else if (model.Project != null && (model.Prefs.LastSync is not { } l || Say.Now - l > 60)) model.Sync(false); };
@@ -103,11 +105,11 @@ partial class MainWindow : Window {
     count.Text = model.Presence ?? Say.Words(model.Words); titled.Opacity = tools.Opacity = model.FocusMode ? 0 : 1; titled.IsHitTestVisible = tools.IsHitTestVisible = !model.FocusMode;
   }
   void Notices() {
-    notices.Children.Clear();
+    notices.Children.Clear(); lasting.Children.Clear(); lasting.Margin = new(24, model.Notices.Any(n => n.Lasting) ? 4 : 0, 24, model.Notices.Any(n => n.Lasting) ? 8 : 0);
     foreach (var n in model.Notices) {
       var i = new InfoBar { IsOpen = true, Message = n.Text, Severity = n.Lasting ? InfoBarSeverity.Warning : InfoBarSeverity.Informational, MaxWidth = 640, IsIconVisible = n.Lasting };
       if (n.Action is { } a) i.ActionButton = Ui.Button(a, () => { model.Drop(n); n.Run?.Invoke(); });
-      i.Closed += (_, _) => model.Drop(n); notices.Children.Add(i); Ui.Announce(i, n.Text, true);
+      i.Closed += (_, _) => model.Drop(n); (n.Lasting ? lasting : notices).Children.Add(i); Ui.Announce(i, n.Text, true);
     }
   }
   public void Back() { if (settings) { settings = false; Room(); if (model.Screen == Screen.Writing) model.FocusText(); } else model.GoBack(); }

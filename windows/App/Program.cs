@@ -20,11 +20,18 @@ static partial class Program {
       Core.Start();
       WinRT.ComWrappersSupport.InitializeComWrappers();
       Application.Start(__ => {
-        SynchronizationContext.SetSynchronizationContext(new Microsoft.UI.Dispatching.DispatcherQueueSynchronizationContext(Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread()));
+        SynchronizationContext.SetSynchronizationContext(new Careful(Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread()));
         _ = new App(args.Contains("--background"));
       });
     } catch (Exception e) { Log.Write("Main", e); MessageBoxW(0, "And Then could not start. " + Say.Plain(e), "And Then", 0x10); Environment.Exit(1); }
   }
+}
+
+/// Work that goes on after waiting comes back to the window's thread through here, with the same care as Ui.Later.
+class Careful(Microsoft.UI.Dispatching.DispatcherQueue q) : SynchronizationContext {
+  public override void Post(SendOrPostCallback d, object? state) => q.Later("Waiting", () => { var was = Current; SetSynchronizationContext(this); try { d(state); } finally { SetSynchronizationContext(was); } });
+  public override void Send(SendOrPostCallback d, object? state) => throw new NotSupportedException();
+  public override SynchronizationContext CreateCopy() => this;
 }
 
 partial class App(bool background) : Application, IXamlMetadataProvider {
@@ -39,6 +46,6 @@ partial class App(bool background) : Application, IXamlMetadataProvider {
     // Titles, questions and notes are written as they are typed; Windows would otherwise put its own spelling in.
     var plain = new Style(typeof(TextBox)) { BasedOn = (Style)Resources["DefaultTextBoxStyle"] }; plain.Setters.Add(new Setter(TextBox.IsSpellCheckEnabledProperty, false)); Resources[typeof(TextBox)] = plain;
     window = new MainWindow(background);
-    var ui = window.DispatcherQueue; ThreadPool.RegisterWaitForSingleObject(Program.Knock!, (_, _) => ui.TryEnqueue(() => window.Forward()), null, -1, false);
+    var ui = window.DispatcherQueue; ThreadPool.RegisterWaitForSingleObject(Program.Knock!, (_, _) => ui.Later("Forward", () => window.Forward()), null, -1, false);
   }
 }

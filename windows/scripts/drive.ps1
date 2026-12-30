@@ -3,8 +3,8 @@
 param([string]$App = 'dist/AndThen', [string]$Out = 'shots')
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms, System.Drawing
-Add-Type -Namespace W -Name U -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h); [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow(); [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();'
-[W.U]::SetProcessDPIAware() | Out-Null
+Add-Type -Namespace W -Name U -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h); [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow(); [DllImport("user32.dll")] public static extern bool SetProcessDpiAwarenessContext(IntPtr c);'
+[W.U]::SetProcessDpiAwarenessContext([IntPtr](-4)) | Out-Null
 Add-Type -Namespace W -Name D -MemberDefinition @'
 [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] public struct Mode { [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string name; public short v, d, size, extra; public int fields, x, y, o, f; public short c, du, yr, tt, co; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string form; public short px; public int bits, w, h, fl, hz, a, b, g, i, r1, r2, pw, ph; }
 [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern bool EnumDisplaySettingsW(string n, int i, ref Mode m);
@@ -155,7 +155,7 @@ Step 'A long book' {
   $ms = [int]((Get-Date) - $t).TotalMilliseconds; "    76 letters in $ms ms, in $((Find 'count').Current.Name)"; Shot '32-long-book'; Check ($ms -lt 8000) 'typing keeps up'
 }
 Step 'A screenplay' {
-  if (Try-Find 'draft') { Keys '^l'; Start-Sleep 1; if (Try-Find 'next.field') { Keys '{ESC}' }; if (Try-Find 'draft') { Keys '^l' } }; $n = Find 'new'; $n.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Expand(); Start-Sleep 1; Press (Find 'Screenplay' -Name); Find 'draft' | Out-Null; Focus-Draft
+  if (Try-Find 'draft') { Keys '^l'; Start-Sleep 1; if (Try-Find 'next.field') { Keys '{ESC}' }; if (Try-Find 'draft') { Keys '^l' } }; (Find 'new').SetFocus(); Keys '%{DOWN}'; Start-Sleep 1; Shot '33-kinds'; Press (Find 'Screenplay' -Name); Find 'draft' | Out-Null; Focus-Draft
   Keys 'INT. KITCHEN - NIGHT{ENTER}{ENTER}The kettle boils. MARA does not look at it.{ENTER}{ENTER}MARA{ENTER}{(}to nobody{)}{ENTER}You could have rung.{ENTER}{ENTER}CUT TO:'; Start-Sleep 2; Shot '33-screenplay'
   $f = @(Get-ChildItem -Recurse "$library/Library" -Filter 'draft.fountain'); Check ($f.Count -eq 1 -and [IO.File]::ReadAllText($f[0].FullName) -eq "INT. KITCHEN - NIGHT`n`nThe kettle boils. MARA does not look at it.`n`nMARA`n(to nobody)`nYou could have rung.`n`nCUT TO:") 'it is kept as Fountain'
 }
@@ -168,7 +168,7 @@ Step 'A copy out, and a draft in' {
   Start-Sleep 1; Check (((Drafts) -join '|').Contains("# From a drawer`n`nThis was written somewhere else.")) 'the old draft came in, with plain line ends'; Shot '35-brought-in'
 }
 Step 'At 150 per cent' {
-  "    $([W.S]::Scale(2))"; Start-Sleep 3; Find 'draft' | Out-Null; Shot '36-larger'; Keys '^,'; Find 'set.assistant' | Out-Null; Shot '37-larger-settings'; Keys '{ESC}'; Find 'draft' | Out-Null; "    $([W.S]::Scale(0))"; Start-Sleep 2
+  "    $([W.S]::Scale(2))"; Start-Sleep 3; try { Find 'draft' | Out-Null; Shot '36-larger'; Keys '^,'; Find 'set.assistant' | Out-Null; Shot '37-larger-settings'; Keys '{ESC}'; Find 'draft' | Out-Null } finally { "    $([W.S]::Scale(0))"; Start-Sleep 2 }
 }
 Step 'It comes back where it was' {
   $t = Try-Find 'draft'; if (-not $t) { Keys '{ENTER}'; Find 'draft' | Out-Null }; Close-App; Start-App; Find 'draft' 30 | Out-Null; Shot '28-again'

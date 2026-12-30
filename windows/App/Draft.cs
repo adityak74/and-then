@@ -88,7 +88,7 @@ partial class Draft : Grid {
     Log.Took("SetText", t0); Text = Read(); var at = Math.Clamp(caret ?? Text.Length, 0, Text.Length);
     Whole(at); quiet = false;
     Select(new(at, 0)); Log.Took("Load", t0);
-    DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => { if (Closed) return; Hook(); Show(Selection.At); Paint(); });
+    DispatcherQueue.Later("Page", () => { if (Closed) return; Hook(); Show(Selection.At); Paint(); }, true);
   }
   /// Looks at what the box holds now and works out what changed.
   void Heard() {
@@ -109,12 +109,19 @@ partial class Draft : Grid {
   /// writer's own word goes back. A spelling chosen from the menu is the writer's own act and stays. Null when nothing was swapped.
   string? Corrected(string was, string now) {
     if (composing || before.Length > 0 || before.At > was.Length || (DateTime.UtcNow - struck).TotalMilliseconds > 400) return null;
-    int at = before.At, come = Math.Min(Box.Document.Selection.StartPosition, now.Length), grown = now.Length - was.Length;
-    int a = was.AsSpan().CommonPrefixLength(now); if (a >= at || come == 0) return null;                          // only what is behind the caret can have been swapped
-    if (grown >= 1 && come == at + grown && now.AsSpan(0, at).SequenceEqual(was.AsSpan(0, at))) return null;
-    if (!was.AsSpan(at).SequenceEqual(now.AsSpan(come))) return null;                                              // and nothing after it
-    var word = was[a..at]; if (word.Contains('\n') || at - a > 40) return null;
-    var end = now[come - 1]; return char.IsLetterOrDigit(end) || at > 0 && was[at - 1] == end ? was : was.Insert(at, end.ToString());
+    return OwnWord(was, now, before.At, Math.Min(Box.Document.Selection.StartPosition, now.Length));
+  }
+  /// `at` is where the caret was in `was`, `come` where it is in `now`. Everything typed since is kept; when it cannot be told apart from the swap, nothing is put back.
+  public static string? OwnWord(string was, string now, int at, int come) {
+    static bool Letter(char c) => char.IsLetterOrDigit(c) || c is '\'' or '’';
+    if (at > was.Length || come > now.Length || !was.AsSpan(at).SequenceEqual(now.AsSpan(come))) return null;          // something after the caret changed too
+    int end = at; while (end > 0 && !Letter(was[end - 1])) end--;
+    int start = end; while (start > 0 && Letter(was[start - 1])) start--;
+    if (start == end || come <= start || !was.AsSpan(0, start).SequenceEqual(now.AsSpan(0, start))) return null;          // only the last word can have been swapped
+    int stop = start; while (stop < come && Letter(now[stop])) stop++;
+    var word = was[start..end]; var tail = now[stop..come]; var had = was[end..at];
+    if (stop == start || now[start..stop] == word || tail.Length <= had.Length || !tail.StartsWith(had, StringComparison.Ordinal) || tail.Any(Letter)) return null;
+    return string.Concat(was.AsSpan(0, end), tail, was.AsSpan(at));
   }
   void PutBack(string text) {
     var now = Read(); int a = now.AsSpan().CommonPrefixLength(text), z = 0; while (z < Math.Min(now.Length, text.Length) - a && now[^(z + 1)] == text[^(z + 1)]) z++;
@@ -232,7 +239,7 @@ partial class Draft : Grid {
   }
   /// The window is closing: nothing may touch the box from here on.
   public bool Closed;
-  void Next() => DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => {
+  void Next() => DispatcherQueue.Later("Styling", () => {
     if (Closed) return; if (!Box.IsLoaded) { going = false; return; }      // away from the window it has no width, and every change would take seconds; Loaded goes on with it
     if (rest is not { Length: > 0 } r || r.At >= Text.Length) { rest = null; going = false; Log.Took("Styled", DateTime.UtcNow); return; }
     if (composing) { var t = DispatcherQueue.CreateTimer(); t.Interval = TimeSpan.FromMilliseconds(200); t.IsRepeating = false; t.Tick += (_, _) => Next(); t.Start(); return; }
@@ -241,7 +248,7 @@ partial class Draft : Grid {
     // A chapter heading above takes more room once it is styled; the line one is looking at stays where it is.
     if (held is { } h && h > 0 && h < ActualHeight && part.At < Selection.At && Where(new(Selection.At, 0))?.Y is { } now && Math.Abs(now - h) > 0.5 && y == Scroll) ScrollTo(y + now - h);
     Next();
-  });
+  }, true);
   /// Ordinary writing, before anything of its own.
   void Plain(Span r) {
     var whole = Box.Document.GetRange(r.At, r.End + (r.End == Text.Length ? 1 : 0)); var c = whole.CharacterFormat;

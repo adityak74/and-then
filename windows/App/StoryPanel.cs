@@ -108,5 +108,5 @@ partial class StoryPanel : Grid {
     var t = new TextBox { Text = text, TextWrapping = TextWrapping.Wrap }.Id("story.field", name); void End(bool keep) { var v = t.Text.Trim(); editing = null; busy = false; if (keep && v != "" && v != text) done(v); Show(); }
     t.KeyDown += (_, e) => { if (e.Key is VirtualKey.Enter or VirtualKey.Escape) { e.Handled = true; End(e.Key == VirtualKey.Enter); } }; t.Loaded += (_, _) => { t.Focus(FocusState.Programmatic); t.SelectAll(); }; Guard(t); return t;
   }
-  void Guard(TextBox t) { t.GotFocus += (_, _) => busy = true; t.LostFocus += (_, _) => { busy = false; if (due) { due = false; DispatcherQueue.TryEnqueue(Show); } }; }
+  void Guard(TextBox t) { t.GotFocus += (_, _) => busy = true; t.LostFocus += (_, _) => { busy = false; if (due) { due = false; DispatcherQueue.Later("Story", Show); } }; }
 }
