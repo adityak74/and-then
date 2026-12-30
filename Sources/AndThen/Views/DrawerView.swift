@@ -156,6 +156,7 @@ private struct FirstLine: View {
       .focusable().focusEffectDisabled().focused($here).onAppear { here = true }
       // It looks like a place to type, so it is one.
       .onKeyPress(phases: .down) { k in
+        if !model.firstKeys.isEmpty, let e = NSApp.currentEvent, e.type == .keyDown { model.beginTyping(e); return .handled }      // spaces too, once it has begun
         guard k.modifiers.isDisjoint(with: [.command, .control]), let c = k.characters.unicodeScalars.first, c.value > 32, c.value != 127, !(0xF700...0xF8FF).contains(c.value), let e = NSApp.currentEvent, e.type == .keyDown else { return .ignored }
         model.beginTyping(e); return .handled
       }

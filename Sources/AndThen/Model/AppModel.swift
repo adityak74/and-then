@@ -274,7 +274,8 @@ struct Presence: Equatable { var name: String; var doing: String; var at = Date(
     firstKeys.append(e)
     guard firstKeys.count == 1 else { return }
     begin(.story)
-    after("firstKeys", 0.12) { [weak self] in guard let self else { return }; let k = self.firstKeys; self.firstKeys = []; guard self.screen == .writing else { return }; self.focusText(); k.forEach(self.editor.view.keyDown) }
+    // In place of the timer that only moves the cursor, so no key can overtake those that came before it.
+    after("focus", 0.05) { [weak self] in guard let self else { return }; let k = self.firstKeys; self.firstKeys = []; guard self.screen == .writing else { return }; self.focusText(); k.forEach(self.editor.view.keyDown) }
   }
   func rename(_ title: String, _ id: String? = nil) {
     let t = title.split(whereSeparator: \.isNewline).joined(separator: " ").trimmingCharacters(in: .whitespacesAndNewlines)
