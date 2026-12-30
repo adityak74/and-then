@@ -3,7 +3,8 @@ import ATCore
 
 /// A coloured underline or highlight on some of the writer's words.
 struct Mark: Equatable {
-  enum Style { case underline, highlight }
+  /// A note is a faint pencil line until it is opened, so it never looks like a correction.
+  enum Style { case underline, highlight, pencil }
   var id: String
   var range: NSRange
   var color: RGB
@@ -69,6 +70,7 @@ final class DraftTextView: NSTextView {
     Surface.draw(paper, spec: spec, colors: draft.colors, frame: sheet, dirty: dirty, scale: window?.backingScaleFactor ?? 2, in: ctx)
     paint(.highlight, dirty)
     super.draw(dirty)
+    paint(.pencil, dirty)
     paint(.underline, dirty)
   }
   private func paint(_ style: Mark.Style, _ dirty: NSRect) {
@@ -81,7 +83,10 @@ final class DraftTextView: NSTextView {
       let g = lm.glyphRange(forCharacterRange: r, actualCharacterRange: nil)
       lm.enumerateEnclosingRects(forGlyphRange: g, withinSelectedGlyphRange: NSRange(location: NSNotFound, length: 0), in: tc) { rect, _ in
         let q = rect.offsetBy(dx: o.x, dy: o.y)
-        if style == .underline {
+        if style == .pencil {
+          m.color.ns.withAlphaComponent(0.35).setFill()
+          NSRect(x: q.minX, y: q.minY + self.draft.baseline + 4, width: q.width, height: 1).fill()
+        } else if style == .underline {
           m.color.ns.setFill()
           NSRect(x: q.minX, y: q.minY + self.draft.baseline + 3, width: q.width, height: 2).fill()
         } else {

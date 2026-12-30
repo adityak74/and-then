@@ -67,7 +67,8 @@ struct Presence: Equatable { var name: String; var doing: String; var at = Date(
   var card: CardState?
   var lastCard: CardState?
   var asking: AskFor?
-  var openNote: String?
+  var openNote: String? { didSet { if openNote != oldValue { marks() } } }
+  @ObservationIgnored var firstKeys: [NSEvent] = []
   /// Who Ask Anything goes to; empty means the writer's own assistant.
   var askTo = ""
   var notices: [Notice] = []
@@ -201,7 +202,10 @@ struct Presence: Equatable { var name: String; var doing: String; var at = Date(
       panels = try store.panels(of: id); notes = try store.notes(of: id)
       project = p; lastDisk = t; greeting = p.finished ? nil : NextLine.of(notes)
       beats = []; chapters = []; matches = [:]; stale = []; refused = []; words = 0
-      beginStory(p)
+      let page = paper(of: p)
+      if page != prefs.paper { dress(page) }
+      if p.paper == nil, p.created >= prefs.papersSince { change(id) { $0.paper = page.rawValue } }
+      beginStory(project ?? p)
       editor.load(t, kind: p.kind, caret: caret)
       // A small piece is read at once so nothing jumps; a long one is read in the background.
       if t.utf16.count < 60_000 { let s = AppModel.study(t, p.kind, panels); take(s) } else { study() }
@@ -250,7 +254,27 @@ struct Presence: Equatable { var name: String; var doing: String; var at = Date(
   }
 
   func begin(_ kind: WorkKind) {
-    do { open(try store.create(title: kind.untitled, kind: kind, text: "").id, caret: 0) } catch { say(plain(error)) }
+    flush()
+    do {
+      // An empty page nobody wrote on is used again instead of leaving a pile of them.
+      if let old = try store.projects().first(where: { $0.kind == kind && AppModel.blank($0, in: store) }) {
+        let page = prefs.paper.rawValue
+        if old.id != project?.id { change(old.id) { $0.created = Date(); $0.modified = Date(); $0.finished = false; $0.ended = nil; $0.paper = page } }
+        open(old.id, caret: 0)
+      } else { open(try store.create(title: kind.untitled, kind: kind, text: "").id, caret: 0) }
+    } catch { say(plain(error)) }
+  }
+  /// Never named and never written on: no words now or in its history, no notes, no drawings.
+  nonisolated static func blank(_ p: Project, in store: DiskStore) -> Bool {
+    guard WorkKind.allCases.contains(where: { $0.untitled == p.title }), let t = try? store.text(of: p.id), t.allSatisfy(\.isWhitespace) else { return false }
+    return (try? store.notes(of: p.id).isEmpty && store.panels(of: p.id).isEmpty && store.snapshots(of: p.id).isEmpty) ?? false
+  }
+  /// A key pressed on the empty library starts the story, and lands in it.
+  func beginTyping(_ e: NSEvent) {
+    firstKeys.append(e)
+    guard firstKeys.count == 1 else { return }
+    begin(.story)
+    after("firstKeys", 0.12) { [weak self] in guard let self else { return }; let k = self.firstKeys; self.firstKeys = []; guard self.screen == .writing else { return }; self.focusText(); k.forEach(self.editor.view.keyDown) }
   }
   func rename(_ title: String, _ id: String? = nil) {
     let t = title.split(whereSeparator: \.isNewline).joined(separator: " ").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -311,7 +335,7 @@ struct Presence: Equatable { var name: String; var doing: String; var at = Date(
     if listing { listAgain = true; return }
     listing = true
     Task.detached(priority: .userInitiated) {
-      let list = ((try? store.projects()) ?? []).map { p -> Piece in
+      let list = ((try? store.projects()) ?? []).filter { $0.id == open || !AppModel.blank($0, in: store) }.map { p -> Piece in
         let t = (try? store.text(of: p.id)) ?? "", l = LastLine.of(t), panels = (try? store.panels(of: p.id)) ?? []
         var reels: [(Int, String)] = [], latest: [Panel] = []
         if !panels.isEmpty {
@@ -446,7 +470,10 @@ struct Presence: Equatable { var name: String; var doing: String; var at = Date(
 
   // MARK: Page
 
+  /// Every piece keeps its own page. A new one begins on the page used last.
+  func paper(of p: Project) -> Paper { p.paper.flatMap(Paper.init) ?? (p.created < prefs.papersSince ? prefs.paperBefore : prefs.paper) }
   func choose(_ p: Paper) {
+    if let now = project, now.paper != p.rawValue { change(now.id) { $0.paper = p.rawValue } }
     guard p != prefs.paper || !prefs.chosenPaper else { return }
     if screen == .writing, p != prefs.paper { turn { self.dress(p) } } else { dress(p) }
   }

@@ -220,6 +220,11 @@ import SwiftUI
     if paper == .typewriter { _ = reveal(NSRange(location: index, length: 0)); return }
     scrollTo(view.caretRect(at: index).midY - geometry.view.height * 0.5)
   }
+  /// Lifts the last line clear of what floats at the bottom, if it is down there.
+  func showEnd() {
+    let c = view.caretRect(at: length), h = geometry.view.height, y = scroll.contentView.bounds.minY
+    if paper != .typewriter, c.minY < y + h, c.maxY > y + h - 120 { scrollTo(c.maxY - h + 120) }
+  }
   /// Typewriters keep the typing line at one height; other pages keep the caret clear of the toolbar and the controls below.
   private func reveal(_ r: NSRange) -> Bool {
     let c = view.caretRect(at: NSMaxRange(r)), h = geometry.view.height, y = scroll.contentView.bounds.minY

@@ -10,6 +10,7 @@ struct PageChooser: View {
   @Environment(\.colorScheme) private var scheme
   let first: Bool
   @State private var at: Paper?
+  init(first: Bool, start: Paper) { self.first = first; _at = State(initialValue: start) }
   var body: some View {
     GeometryReader { g in
       // Everything but the card keeps its height; in a low window the card and the gaps around it give way.
@@ -38,7 +39,6 @@ struct PageChooser: View {
       }.frame(maxWidth: .infinity, maxHeight: .infinity)
     }
     .background(first ? Color(nsColor: .windowBackgroundColor) : .clear)
-    .onAppear { at = model.prefs.paper }
     .background { Button("") { if first { model.skipBeginning() } else { model.showing = nil } }.keyboardShortcut(.cancelAction).opacity(0).accessibilityHidden(true) }
     .focusable().focusEffectDisabled().onMoveCommand { d in step(d == .left ? -1 : d == .right ? 1 : 0) }
   }

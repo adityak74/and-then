@@ -41,6 +41,39 @@ import Testing
     m.finish(id, false)
     #expect(try m.editor.view.marks.count == 1 && m.project?.finished == false && m.store.projects().first?.ended == nil)
   }
+  @Test func everyPieceKeepsItsOwnPage() throws {
+    defer { done() }
+    let old = Project(title: "Old", kind: .story, created: m.prefs.papersSince.addingTimeInterval(-60)); #expect(m.paper(of: old) == m.prefs.paperBefore)
+    m.dress(.office)
+    let a = try m.store.create(title: "A", kind: .story, text: "One.").id, b = try m.store.create(title: "B", kind: .story, text: "Two.").id
+    m.open(a); m.open(b); m.choose(.exercisebook)
+    #expect(m.project?.paper == Paper.exercisebook.rawValue)
+    m.open(a); #expect(m.prefs.paper == .office && m.palette.paper == .office)
+    m.open(b); #expect(m.prefs.paper == .exercisebook && m.editor.text == "Two.")
+    m.open(a); m.showDrawer(); m.choose(.typewriter)      // from the library: for the next piece, not for these
+    #expect(try m.store.projects().allSatisfy { $0.paper != Paper.typewriter.rawValue })
+  }
+  @Test func anEmptyPageIsUsedAgain() throws {
+    defer { done() }
+    m.begin(.story); let first = try #require(m.project?.id); m.showDrawer()
+    m.begin(.story); #expect(m.project?.id == first); m.showDrawer()
+    m.begin(.article); #expect(try m.project?.id != first && m.store.projects().count == 2); m.showDrawer()
+    m.begin(.story); type("Words."); m.showDrawer()
+    m.begin(.story); let second = try #require(m.project?.id); #expect(second != first)
+    // Emptied, but once written on: its history may hold the only copy, so it is not used again.
+    type("Gone."); m.flush(); try m.store.takeSnapshot(of: second, reason: "Test")
+    m.editor.view.selectAll(nil); m.editor.view.insertText("", replacementRange: m.editor.view.selectedRange()); m.showDrawer()
+    m.begin(.story); #expect(m.project?.id != second && m.project?.id != first)
+    #expect(try m.store.text(of: first) == "Words.")
+  }
+  @Test func aNoteIsPencilUntilItIsOpened() throws {
+    defer { done() }
+    let id = try m.store.create(title: "One", kind: .story, text: "Begun. Over.").id; m.open(id)
+    let n = Note(author: "claude", kind: .note, quote: "Over.", text: "Is it?"); m.addNote(n); m.marks()
+    #expect(m.editor.view.marks.map(\.style) == [.pencil])
+    m.openNote = n.id; #expect(m.editor.view.marks.map(\.style) == [.underline])
+    m.openNote = nil; #expect(m.editor.view.marks.map(\.style) == [.pencil])
+  }
   @Test func saysWhenItWasBegunAndFinished() {
     var c = Calendar(identifier: .gregorian); c.timeZone = TimeZone(identifier: "UTC")!
     let l = Locale(identifier: "en_GB"), day = { (y: Int, m: Int, d: Int) in c.date(from: DateComponents(year: y, month: m, day: d, hour: 12))! }

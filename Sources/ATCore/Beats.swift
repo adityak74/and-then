@@ -278,11 +278,11 @@ public enum Beats {
     return result
   }
 
-  /// True when the beat has moved so far from what was drawn that the panel no longer shows it.
+  /// True when so much of what was drawn is gone that the panel no longer shows it. Writing on does not count.
   public static func isStale(_ panel: Panel, for beat: Beat) -> Bool {
     if panel.beatText == beat.text { return false }
-    let a = tokens(panel.beatText), b = tokens(beat.text), n = a.intersection(b).count, all = a.count + b.count - n
-    return all > 0 && Double(n) / Double(all) < 0.6
+    let a = tokens(panel.beatText), b = tokens(beat.text), n = a.intersection(b).count
+    return a.isEmpty ? !b.isEmpty : Double(n) / Double(a.count) < 0.6
   }
 
   /// What overlap is measured in: words, or short overlapping runs of characters where a script has no spaces

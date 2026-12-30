@@ -35,7 +35,7 @@ import UniformTypeIdentifiers
   func applicationShouldHandleReopen(_ s: NSApplication, hasVisibleWindows v: Bool) -> Bool { window.makeKeyAndOrderFront(nil); return false }
   func applicationShouldTerminateAfterLastWindowClosed(_ s: NSApplication) -> Bool { false }
   func applicationWillResignActive(_ n: Notification) { model.flush(); model.rememberPlace() }
-  func applicationDidBecomeActive(_ n: Notification) { if window != nil, window.isVisible, NSApp.keyWindow == nil { window.makeKeyAndOrderFront(nil) }; if model.project != nil, model.prefs.lastSync.map({ Date().timeIntervalSince($0) > 60 }) ?? true { model.sync(asked: false) } }
+  func applicationDidBecomeActive(_ n: Notification) { if window != nil, window.isVisible, NSApp.keyWindow == nil { window.makeKeyAndOrderFront(nil) }; model.lookIfDue(); if model.project != nil, model.prefs.lastSync.map({ Date().timeIntervalSince($0) > 60 }) ?? true { model.sync(asked: false) } }
   /// Quitting never drops words that could not be saved: they go into a piece of their own, or the person decides.
   func applicationShouldTerminate(_ s: NSApplication) -> NSApplication.TerminateReply {
     guard window != nil else { return .terminateNow }

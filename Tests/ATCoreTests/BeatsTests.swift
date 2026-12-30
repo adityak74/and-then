@@ -129,6 +129,8 @@ struct Sample: Sendable, CustomTestStringConvertible {
   @Test func stale() {
     let ten = "a b c d e f g h i j"
     #expect(!Beats.isStale(panel(ten, "p"), for: beat(ten + " k l")))
+    #expect(!Beats.isStale(panel(ten, "p"), for: beat(ten + " k l m n o p q r s t u v w x y z")))      // only written on
+    #expect(Beats.isStale(panel(ten, "p"), for: beat("a b c k l m n o p q r s t u v w x y z")))
     #expect(Beats.isStale(panel(ten, "p"), for: beat("a b c d e v w x y z")))
     #expect(!Beats.isStale(panel("", "p"), for: beat("")))
   }

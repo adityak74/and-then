@@ -16,16 +16,20 @@ extension AppModel {
     return Updater(app: Bundle.main.bundleURL, current: AppModel.version, releases: stand ?? Updater.releases)
   }
 
-  /// Once a day, starting soon after the app opens.
-  func watchForUpdates() {
+  /// Every time the app opens, and about once an hour while it stays open.
+  func watchForUpdates(opening: Bool = true) {
     guard AppModel.released else { return }
-    let last = prefs.store.object(forKey: "updateCheck") as? Date ?? .distantPast, since = Date().timeIntervalSince(last)
-    after("update", since >= 86_400 || since < 0 ? 10 : 3_600) { [weak self] in
+    after("update", opening ? 5 : 3_600) { [weak self] in
       guard let self else { return }
-      let l = self.prefs.store.object(forKey: "updateCheck") as? Date ?? .distantPast, s = Date().timeIntervalSince(l)
-      if self.prefs.updates, s >= 86_400 || s < 0 { self.lookForUpdate(asked: false) }
-      self.watchForUpdates()
+      if opening { if self.prefs.updates { self.lookForUpdate(asked: false) } } else { self.lookIfDue() }
+      self.watchForUpdates(opening: false)
     }
+  }
+  /// Timers stand still while the Mac sleeps, so coming back to the app asks too.
+  func lookIfDue() {
+    guard AppModel.released, prefs.updates, !updating, update == nil else { return }
+    let s = Date().timeIntervalSince(prefs.store.object(forKey: "updateCheck") as? Date ?? .distantPast)
+    if s >= 3_500 || s < 0 { lookForUpdate(asked: false) }
   }
 
   func lookForUpdate(asked: Bool) {
@@ -40,9 +44,9 @@ extension AppModel {
       } catch { if asked { say(error is ATError ? plain(error) : "GitHub could not be reached. Check your connection and try again.") } }
     }
   }
-  /// Not while words are arriving, not in focus mode, and not about the same version again for a week.
+  /// Not while words are arriving, not in focus mode, and not about the same version again the same day.
   private func offerWhenQuiet(_ v: String) {
-    if prefs.store.string(forKey: "updateTold") == v, let d = prefs.store.object(forKey: "updateToldAt") as? Date, Date().timeIntervalSince(d) < 7 * 86_400 { return }
+    if prefs.store.string(forKey: "updateTold") == v, let d = prefs.store.object(forKey: "updateToldAt") as? Date, Date().timeIntervalSince(d) < 86_400 { return }
     guard !typing, !focusMode, showing == nil, screen != .firstRun else { after("offer", 20) { [weak self] in self?.offerWhenQuiet(v) }; return }
     prefs.store.set(v, forKey: "updateTold"); prefs.store.set(Date(), forKey: "updateToldAt")
     offer(v)

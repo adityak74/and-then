@@ -39,11 +39,12 @@ public struct Project: Codable, Identifiable, Equatable, Sendable {
   public var style: PanelStyle
   public var cast: [CastEntry]
   public var finished: Bool
+  public var paper: String?        // the page it is written on; none until one is chosen or first opened
   public var ended: Date?          // when it was marked as finished; pieces finished before 0.1.3 have none
   public init(id: String = UUID().uuidString.lowercased(), title: String, kind: WorkKind, created: Date = Date(),
-              modified: Date = Date(), style: PanelStyle = .midnightInk, cast: [CastEntry] = [], finished: Bool = false, ended: Date? = nil) {
+              modified: Date = Date(), style: PanelStyle = .midnightInk, cast: [CastEntry] = [], finished: Bool = false, ended: Date? = nil, paper: String? = nil) {
     self.id = id; self.title = title; self.kind = kind; self.created = created; self.modified = modified
-    self.style = style; self.cast = cast; self.finished = finished; self.ended = ended
+    self.style = style; self.cast = cast; self.finished = finished; self.ended = ended; self.paper = paper
   }
 }
 

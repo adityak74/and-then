@@ -180,7 +180,7 @@ extension AppModel {
       let known = editor.view.marks.first { $0.id == n.id }?.range
       let r: NSRange
       if let k = known, NSMaxRange(k) <= editor.length, editor.ns.substring(with: k) == n.quote { r = k } else if let f = find(n.quote).min(by: { abs($0.location - (known?.location ?? $0.location)) < abs($1.location - (known?.location ?? $1.location)) }) { r = f } else { continue }
-      m.append(Mark(id: n.id, range: r, color: color(n.author)))
+      m.append(Mark(id: n.id, range: r, color: color(n.author), style: openNote == n.id ? .underline : .pencil))
     } }
     for p in pointers { if let k = editor.view.marks.first(where: { $0.id == p.id }) { m.append(k) } }
     if shown, let k = editor.view.marks.first(where: { $0.id == AppModel.shownMark }) { m.append(k) }
