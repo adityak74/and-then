@@ -2,9 +2,10 @@
   <img src="docs/images/logo.png" width="128" height="128" alt="And Then icon: a moonlit comic panel beside a blank one holding a text cursor">
 </p>
 <h1 align="center">And Then</h1>
-<p align="center"><b>A Mac writing app that listens.</b><br>It never finishes your sentence. It asks what happens next, and draws what you wrote.</p>
+<p align="center"><b>A writing app that listens, for Mac and Windows.</b><br>It never finishes your sentence. It asks what happens next, and draws what you wrote.</p>
 <p align="center">
   <a href="https://github.com/adityak74/and-then/releases/latest/download/And-Then.dmg"><b>Download for macOS</b></a>
+  &nbsp;·&nbsp; <a href="https://github.com/adityak74/and-then/releases/download/v0.1.4/And-Then-0.1.4-windows-x64-setup.exe"><b>Download for Windows</b></a>
   &nbsp;·&nbsp; <a href="https://adityakarnam.com/and-then/">See it in action</a>
   &nbsp;·&nbsp; <a href="#using-it">Using it</a>
   &nbsp;·&nbsp; <a href="docs/AGENTS-GUIDE.md">For agents</a>
@@ -14,6 +15,7 @@
   <a href="https://github.com/adityak74/and-then/actions/workflows/build.yml"><img src="https://github.com/adityak74/and-then/actions/workflows/build.yml/badge.svg" alt="Build status"></a>
   <a href="https://github.com/adityak74/and-then/releases/latest"><img src="https://img.shields.io/github/v/release/adityak74/and-then?label=release" alt="Latest release"></a>
   <img src="https://img.shields.io/badge/macOS-14%2B-black" alt="macOS 14 or later">
+  <img src="https://img.shields.io/badge/Windows-11-0067C0" alt="Windows 11">
 </p>
 
 ![And Then in use: a line is typed, a card shows the scene through the mother's eyes, the scene is drawn as a comic panel, a fact check finds a wrong date, Claude Code suggests the correction and it is accepted, the page changes through five looks, and the drawer lists the unfinished pieces](docs/images/demo.gif)
@@ -25,6 +27,8 @@ Most writing tools with AI race you to the end of the paragraph. And Then does t
 Beside the text, your story appears as a comic strip, a panel for each passage, captioned with your own words. The last panel is always empty.
 
 ## What it does
+
+The pictures and shortcuts here are from the Mac. On Windows most shortcuts use Ctrl instead of ⌘, and the menus list them all.
 
 **Lenses.** Press a key for a second pair of eyes on the passage you are in.
 
@@ -40,7 +44,7 @@ Beside the text, your story appears as a comic strip, a panel for each passage, 
 
 ![The writing window: a story on the left, a card showing the same moment through the mother's eyes, and a comic panel of the scene on the right](docs/images/lens.png)
 
-**The strip.** Panels are drawn from what is on the page, never from what might come next, in six styles. A chapter with panels can play as a short vertical film.
+**The strip.** Panels are drawn from what is on the page, never from what might come next, in six styles. A chapter with panels can play as a short vertical film, on the Mac only for now.
 
 ![The six drawing styles](docs/samples/styles.jpg)
 
@@ -64,6 +68,8 @@ Beside the text, your story appears as a comic strip, a panel for each passage, 
 
 ## Install
 
+### On a Mac
+
 In Terminal:
 
 ```sh
@@ -76,23 +82,34 @@ Or by hand:
 
 1. [Download And-Then.dmg](https://github.com/adityak74/and-then/releases/latest/download/And-Then.dmg) and drag **And Then** to Applications. It runs on Apple silicon and Intel Macs with macOS 14 or later.
 2. macOS will refuse to open it the first time, because it is not notarized. Try to open it once, then go to **System Settings › Privacy & Security**, scroll down and click **Open Anyway**. You only do this once.
-3. The lenses and drawings use a model you already have. Install [Claude Code](https://code.claude.com/docs/en/setup) and sign in with your own Claude account, or choose Codex, a model on this Mac or any command of your own in Settings. Writing, snapshots and the dictionary work without any of this.
+
+### On Windows
+
+It needs Windows 11, 64-bit.
+
+1. [Download the installer](https://github.com/adityak74/and-then/releases/download/v0.1.4/And-Then-0.1.4-windows-x64-setup.exe) and open it. If the browser warns that the file is uncommon, choose **Keep**.
+2. Windows may say it protected your PC, because the app is not signed yet. Click **More info**, then **Run anyway**. If there is no such button, Smart App Control is blocking it; please leave that on and wait for a signed version.
+3. Follow the installer. It needs no administrator, and later versions install with one click from inside the app.
+
+### On both
+
+The lenses and drawings use a model you already have. Install [Claude Code](https://code.claude.com/docs/en/setup) and sign in with your own Claude account, or choose Codex, a model on your computer or any command of your own in Settings. Writing, snapshots and the dictionary work without any of this.
 
 ## Using it
 
 The first run is one question, "Where did you first write?", and then a blank page. Write about something that happened today, and stop when you like. At around forty words your first panel appears; it takes about a minute.
 
-**What leaves your Mac.** Your drafts stay on your Mac unless you turn on sync. When you use a lens, or a panel is drawn, the passage and some of the text around it go to the model you chose, under your own account. With a model on this Mac they go nowhere, unless you let Claude or Codex draw. Panels are drawn as you write while the strip is showing, and the story is read as you write; you can turn off either in Settings. The app runs your own signed-in command line tool and never sees your password or tokens. It has no accounts and no analytics. When it opens, and about once an hour while it is open, it asks GitHub whether there is a newer version, which you can turn off in **Settings › Writing**.
+**What leaves your computer.** Your drafts stay on your computer unless you turn on sync. When you use a lens, or a panel is drawn, the passage and some of the text around it go to the model you chose, under your own account. With a model on your computer they go nowhere, unless you let Claude or Codex draw. Panels are drawn as you write while the strip is showing, and the story is read as you write; you can turn off either in Settings. The app runs your own signed-in command line tool and never sees your password or tokens. It has no accounts and no analytics. When it opens, and about once an hour while it is open, it asks GitHub whether there is a newer version, which you can turn off in **Settings › Writing**.
 
-## Using a model on your Mac (experimental)
+## Using a model on your computer (experimental)
 
-This part is new and has had little use with real models, so expect rough edges. Install [Ollama](https://ollama.com) and get a model, then choose **On This Mac** in **Settings › Assistant** and pick it. Any chat model works. [Qwen3-8B-Drama-Thinking](https://huggingface.co/FutureMa/Qwen3-8B-Drama-Thinking) is trained on dramatic scenes, and needs about 9 GB of disk space:
+This part is new and has had little use with real models, so expect rough edges. Install [Ollama](https://ollama.com) and get a model, then choose **On This Mac** (**On This PC** on Windows) in **Settings › Assistant** and pick it. Any chat model works. [Qwen3-8B-Drama-Thinking](https://huggingface.co/FutureMa/Qwen3-8B-Drama-Thinking) is trained on dramatic scenes, and needs about 9 GB of disk space:
 
 ```sh
 ollama pull hf.co/Sorawiz/Qwen3-8B-Drama-Thinking-Q8_0-GGUF
 ```
 
-A model on your Mac cannot search the web, so a fact check there never calls anything right or wrong. Drawing is off until you choose who draws.
+A model on your computer cannot search the web, so a fact check there never calls anything right or wrong. Drawing is off until you choose who draws.
 
 ## Working with agents
 
@@ -102,6 +119,8 @@ Any MCP client can read along, leave notes in the margin, propose edits, supply 
 claude mcp add --scope user and-then -- "/Applications/And Then.app/Contents/MacOS/andthen-mcp"
 ```
 
+That line is for the Mac. On Windows, copy yours from Settings.
+
 There is also a command line tool, and hooks that run your scripts when something happens. See the [guide for agents](docs/AGENTS-GUIDE.md).
 
 ## Where it stands
@@ -109,11 +128,14 @@ There is also a command line tool, and hooks that run your scripts when somethin
 This is an early version. It is good enough to write in, and these parts are not finished:
 
 - **Living Story** is new. It sometimes states as fact something the text only suggests; dismiss it and it stays dismissed.
-- **Models on your Mac** are experimental. Tell us which ones work for you, and which do not.
+- **Windows** is newer than the Mac version. It has no films, typewriter sounds, ruler or page turn yet.
+- **Models on your computer** are experimental. Tell us which ones work for you, and which do not.
 - **Google Drive** names each piece's folder with a code, not its title. A copy of the app you build yourself asks for your own OAuth client ID, unless you set `ANDTHEN_GOOGLE_CLIENT` and `ANDTHEN_GOOGLE_SECRET` when you run `scripts/bundle.sh`. A synced folder works without any of it.
 - Drawings sometimes get a face or a hand wrong. Draw the panel again.
 
 ## Build it yourself
+
+This is for the Mac app. The Windows app is on the [`windows` branch](https://github.com/adityak74/and-then/tree/windows), with [its own steps](https://github.com/adityak74/and-then/blob/windows/windows/README.md).
 
 You need the Xcode Command Line Tools with a macOS 26 SDK. There are no other dependencies.
 
@@ -144,4 +166,4 @@ The thinking behind it is in [docs/DESIGN.md](docs/DESIGN.md). To release a vers
 
 The code is under the [MIT licence](LICENSE). The And Then typeface and the app icon are not: they are copyright Aditya Karnam, all rights reserved. See [NOTICE.md](NOTICE.md).
 
-And Then is an independent project. It is not made or endorsed by Anthropic, OpenAI or Apple.
+And Then is an independent project. It is not made or endorsed by Anthropic, OpenAI, Apple or Microsoft.
