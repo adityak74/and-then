@@ -39,8 +39,8 @@ partial class MainWindow : Window {
     AutomationProperties.SetLiveSetting(notices, AutomationLiveSetting.Polite); AutomationProperties.SetLiveSetting(lasting, AutomationLiveSetting.Polite);
     model.Changed += p => { if (closing) return; try { Show(p); } catch (Exception e) { Log.Write("Show " + p, e); } };
     model.Attention = Forward; model.ShowHistory = p => _ = Dialogs.History(this, model, p); model.Picture = Picture; model.Replace = Replace; model.Said = s => Ui.Announce(root, s);
-    root.ActualThemeChanged += (_, _) => DispatcherQueue.Later("Theme", () => { if (closing) return; Theme(); Room(); }); Theme();
-    var access = new Windows.UI.ViewManagement.AccessibilitySettings(); model.Strong = access.HighContrast;
+    root.ActualThemeChanged += (_, _) => DispatcherQueue.Later("Theme", () => { if (closing) return; Theme(); Room(); });
+    var access = new Windows.UI.ViewManagement.AccessibilitySettings(); model.Strong = access.HighContrast; Theme();
     Shortcuts(); Dropping(); Place(background);
     Activated += (_, e) => { if (e.WindowActivationState == WindowActivationState.Deactivated) model.Settle(); else { model.LookIfDue(); if (model.Project != null && (model.Prefs.LastSync is not { } l || Say.Now - l > 60)) model.Sync(false); } };
     AppWindow.Closing += Closing;
@@ -52,10 +52,19 @@ partial class MainWindow : Window {
   public XamlRoot Root => root.XamlRoot;
   public Model Model => model;
   public void Forward() { if (AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized } o) o.Restore(); AppWindow.Show(); Activate(); }
-  /// The window's own buttons. Windows will not take the change while it is drawing them, so it is asked again.
+  /// The window's own buttons. They are given colours, not a theme: with a theme set, Windows also redraws them from a thread of its own
+  /// when light changes to dark, and that ended the app when it met this one. In high contrast they are left to Windows.
+  /// Windows will not take the change while it is drawing them, so it is asked again.
   void Caption(int tries) {
-    if (closing || AppWindow.TitleBar is not { } t) return;
-    try { t.PreferredTheme = model.Dark ? TitleBarTheme.Dark : TitleBarTheme.Light; }
+    if (closing || model.Strong || AppWindow.TitleBar is not { } t) return;
+    static Windows.UI.Color Grey(byte a, byte v) => Windows.UI.Color.FromArgb(a, v, v, v);
+    var dark = model.Dark; byte ink = dark ? (byte)255 : (byte)0;
+    try {
+      t.ButtonBackgroundColor = t.ButtonInactiveBackgroundColor = Grey(0, ink);
+      t.ButtonForegroundColor = t.ButtonHoverForegroundColor = t.ButtonPressedForegroundColor = Grey(255, dark ? (byte)255 : (byte)26);
+      t.ButtonInactiveForegroundColor = Grey(255, dark ? (byte)120 : (byte)150);
+      t.ButtonHoverBackgroundColor = Grey(20, ink); t.ButtonPressedBackgroundColor = Grey(12, ink);
+    }
     catch (System.Runtime.InteropServices.COMException e) { if (tries == 0) { Log.Write("Caption", e); return; } var again = DispatcherQueue.CreateTimer(); again.Interval = TimeSpan.FromMilliseconds(50); again.IsRepeating = false; again.Tick += (_, _) => Caption(tries - 1); again.Start(); }
   }
   void Theme() { model.Dark = root.ActualTheme == ElementTheme.Dark; Caption(20); drop.BorderBrush = Ui.Theme("AccentFillColorDefaultBrush"); model.Dress(); }
