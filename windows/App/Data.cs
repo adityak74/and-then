@@ -12,6 +12,8 @@ class Project {
   public string Id { get; set; } = ""; public string Title { get; set; } = ""; public string Kind { get; set; } = "story";
   public double Created { get; set; } public double Modified { get; set; }
   public string Style { get; set; } = "midnightInk"; public List<CastEntry> Cast { get; set; } = []; public bool Finished { get; set; }
+  public string? Paper { get; set; }        // the page it is written on; none until one is chosen or first opened
+  public double? Ended { get; set; }        // when it was marked as finished
   [JsonIgnore] public bool IsScreenplay => Kind == "screenplay";
 }
 class CastEntry { public string Name { get; set; } = ""; public string Look { get; set; } = ""; }
@@ -73,6 +75,11 @@ static class Say {
     if (d.Date == now.Date.AddDays(-1)) return "left yesterday";
     if ((now - d).TotalDays < 6) return $"left on {d:dddd}";
     return d.Year == now.Year ? $"left in {d:MMMM}" : $"left in {d:MMMM yyyy}";
+  }
+  /// "Begun June 3, finished December 29", with years only when they differ.
+  public static string Span(double begun, double? ended) {
+    DateTime a = Date(begun), b = ended is { } e ? Date(e) : DateTime.Now; var form = CultureInfo.CurrentCulture.DateTimeFormat.MonthDayPattern + (a.Year != b.Year ? ", yyyy" : "");
+    if (ended == null) return $"Begun {a.ToString(form)}"; return a.Date == b.Date ? $"Begun and finished {b.ToString(form)}" : $"Begun {a.ToString(form)}, finished {b.ToString(form)}";
   }
   public static string Kind(string kind) => char.ToUpperInvariant(kind[0]) + kind[1..];
   public static string Untitled(string kind) => "Untitled " + Kind(kind);

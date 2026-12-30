@@ -1,6 +1,6 @@
 # Builds the Windows app. Run on Windows with the Swift toolchain, the .NET 10 SDK and, for -Installer, Inno Setup 6:
 #   ./windows/scripts/build.ps1 -Core -App      then start dist/AndThen/AndThen.exe
-param([switch]$Core, [switch]$App, [switch]$Installer, [switch]$Test, [string]$Filter, [string]$Version = $(if ($env:ANDTHEN_VERSION) { $env:ANDTHEN_VERSION } else { '0.1.0' }))
+param([switch]$Core, [switch]$App, [switch]$Installer, [switch]$Test, [switch]$Quick, [string]$Filter, [string]$Version = $(if ($env:ANDTHEN_VERSION) { $env:ANDTHEN_VERSION } else { '0.1.4' }))
 $ErrorActionPreference = 'Stop'
 $root = Resolve-Path "$PSScriptRoot/../.."
 Set-Location $root
@@ -66,7 +66,7 @@ if ($App) {
 }
 if ($Installer) {
   $iscc = (Get-Command iscc.exe -ErrorAction SilentlyContinue)?.Source ?? "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
-  Run 'The installer' { & $iscc /Q "/DVersion=$Version" "/DFrom=$out" "/DTo=$root\dist" windows/installer/AndThen.iss }
+  Run 'The installer' { & $iscc /Q "/DVersion=$Version" $(if ($Quick) { '/DQuick' } else { '/DFull' }) "/DFrom=$out" "/DTo=$root\dist" windows/installer/AndThen.iss }
   $file = "$root/dist/And-Then-$Version-windows-x64-setup.exe"
   "$((Get-FileHash $file -Algorithm SHA256).Hash.ToLowerInvariant())  $(Split-Path -Leaf $file)" | Set-Content -NoNewline "$file.sha256"
   "{0:N0} MB {1}" -f ((Get-Item $file).Length / 1MB), $file; Get-Content "$file.sha256"

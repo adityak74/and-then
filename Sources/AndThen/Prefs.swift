@@ -21,6 +21,8 @@ enum SyncChoice: String, CaseIterable { case off, folder, drive }
   var autoDraw: Bool { didSet { store.set(autoDraw, forKey: "autoDraw") } }
   /// Whether the story is read along after a pause.
   var readAlong: Bool { didSet { store.set(readAlong, forKey: "readAlong") } }
+  /// Whether to look for new versions of the app by itself.
+  var updates: Bool { didSet { store.set(updates, forKey: "updates") } }
   var sounds: Bool { didSet { store.set(sounds, forKey: "sounds") } }
   var textScale: Double { didSet { store.set(textScale, forKey: "textScale") } }
   var face: String { didSet { store.set(face, forKey: "face") } }
@@ -29,6 +31,8 @@ enum SyncChoice: String, CaseIterable { case off, folder, drive }
   var syncFolder: String { didSet { store.set(syncFolder, forKey: "syncFolder") } }
   var driveClient: String { didSet { store.set(driveClient, forKey: "driveClient") } }
   var lastSync: Date? { didSet { store.set(lastSync, forKey: "lastSync") } }
+  @ObservationIgnored let papersSince: Date
+  @ObservationIgnored let paperBefore: Paper
   @ObservationIgnored let modelBox: Locked<ModelSettings>
 
   init() {
@@ -37,15 +41,19 @@ enum SyncChoice: String, CaseIterable { case off, folder, drive }
       for b in ATPaths.root.standardizedFileURL.path.utf8 { h = h &* 33 &+ UInt64(b) }
       store = UserDefaults(suiteName: "andthen.test.\(String(h, radix: 36))") ?? .standard
     } else { store = .standard }
-    store.register(defaults: ["stripOn": true, "autoDraw": true, "readAlong": true, "textScale": 1.0])
+    store.register(defaults: ["stripOn": true, "autoDraw": true, "readAlong": true, "updates": true, "textScale": 1.0])
     paper = Paper(rawValue: store.string(forKey: "paper") ?? "") ?? .office
     chosenPaper = store.bool(forKey: "chosenPaper")
+    // Until 0.1.4 every piece shared one page. The older pieces stay on the one they had then.
+    if store.object(forKey: "papersSince") == nil { store.set(Date(), forKey: "papersSince"); store.set((Paper(rawValue: store.string(forKey: "paper") ?? "") ?? .office).rawValue, forKey: "paperBefore") }
+    papersSince = store.object(forKey: "papersSince") as? Date ?? .distantPast
+    paperBefore = Paper(rawValue: store.string(forKey: "paperBefore") ?? "") ?? .office
     let past = store.bool(forKey: "chosenPaper")
     var s = (store.object(forKey: "beginning") as? Int).flatMap(Beginning.init) ?? (past ? .done : .page)
     if s == .drawing { s = .going } else if s == .eyes { s = .done }   // closed in the middle: pick up from the writing
     step = s
     asked = store.integer(forKey: "beginningAsked"); taught = store.stringArray(forKey: "taught") ?? []; playable = store.stringArray(forKey: "playable") ?? []
-    stripOn = store.bool(forKey: "stripOn"); autoDraw = store.bool(forKey: "autoDraw"); readAlong = store.bool(forKey: "readAlong"); sounds = store.bool(forKey: "sounds")
+    stripOn = store.bool(forKey: "stripOn"); autoDraw = store.bool(forKey: "autoDraw"); readAlong = store.bool(forKey: "readAlong"); sounds = store.bool(forKey: "sounds"); updates = store.bool(forKey: "updates")
     textScale = store.double(forKey: "textScale"); face = store.string(forKey: "face") ?? ""
     let m = store.data(forKey: "model").flatMap { try? JSONDecoder().decode(ModelSettings.self, from: $0) } ?? ModelSettings()
     model = m; modelBox = Locked(m)

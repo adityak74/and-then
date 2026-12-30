@@ -12,7 +12,7 @@ struct RootView: View {
     ZStack {
       model.palette.c.room.color
       switch model.screen {
-      case .firstRun: PageChooser(first: true).transition(.opacity)
+      case .firstRun: PageChooser(first: true, start: model.prefs.paper).transition(.opacity)
       case .drawer: DrawerView().transition(.opacity)
       case .writing: WritingView().transition(Motion.still ? .opacity : .scale(scale: 0.9, anchor: model.growFrom).combined(with: .opacity))
       }
@@ -28,7 +28,7 @@ struct RootView: View {
     .onContinuousHover { if case .active(let p) = $0 { if abs(p.x - pointer.x) + abs(p.y - pointer.y) > 3 { if pointer != .zero { model.stir() }; pointer = p } } }
     .dropDestination(for: URL.self) { u, _ in model.importFiles(u); return true } isTargeted: { dropping = $0 }
     .sheet(item: $model.showing, onDismiss: { if model.tries.isEmpty == false { model.endTries() }; if model.reel != nil { model.endReel() }; model.focusText() }) { s in
-      Group { switch s { case .history(let p): HistoryView(project: p); case .styles(let b): StylesView(beat: b); case .reel: ReelView(); case .pages: PageChooser(first: false).frame(width: 760, height: 620); case .trash: TrashView() } }
+      Group { switch s { case .history(let p): HistoryView(project: p); case .styles(let b): StylesView(beat: b); case .reel: ReelView(); case .pages: PageChooser(first: false, start: model.prefs.paper).frame(width: 760, height: 620); case .trash: TrashView() } }
         .environment(model).environment(model.palette)
     }
   }

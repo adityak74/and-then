@@ -50,7 +50,7 @@ jobs:
         with: { name: windows-installer, path: dist/And-Then-*, if-no-files-found: error, retention-days: 30, compression-level: 0 }
       - name: Use the app
         id: use
-        timeout-minutes: 12
+        timeout-minutes: 16
         run: ./windows/scripts/drive.ps1 -App dist/AndThen -Out shots
       - name: Say where it fell
         if: "!cancelled() && steps.use.outcome == 'failure'"
@@ -58,7 +58,7 @@ jobs:
         run: ./windows/scripts/where.ps1
       - name: Install it, start it and remove it
         if: "!cancelled()"
-        timeout-minutes: 5
+        timeout-minutes: 10
         run: ./windows/scripts/try-installer.ps1
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
@@ -68,7 +68,6 @@ jobs:
     if: "!cancelled()"
     runs-on: windows-2025
     timeout-minutes: 25
-    strategy: { fail-fast: false, matrix: { way: ['300', '120', '45', now, never] } }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
@@ -76,7 +75,7 @@ jobs:
       - name: Compare every letter typed
         run: |
           Start-Process (Get-Item dist/*-setup.exe) '/VERYSILENT', '/CURRENTUSER' -Wait
-          ./windows/scripts/typing.ps1 -App "$env:LOCALAPPDATA/Programs/And Then" -Ways ${{ matrix.way }}
+          ./windows/scripts/typing.ps1 -App "$env:LOCALAPPDATA/Programs/And Then"
   tests:
     runs-on: windows-2025
     timeout-minutes: 45

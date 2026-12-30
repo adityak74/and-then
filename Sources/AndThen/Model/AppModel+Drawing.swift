@@ -8,11 +8,12 @@ extension AppModel {
 
   func restrip() {
     guard let p = project else { strip.set([]); return }
+    strip.finished = p.finished
     var s: [Slot] = []
     let drawing = jobs.map { j in beats.last { $0.range.location <= j.range.location }?.id ?? 0 }
     for b in beats {
       if let i = drawing.firstIndex(of: b.id) { s.append(Slot(id: "draw-\(jobs[i].id)", kind: .drawing, beat: b.id, range: b.range, words: AppModel.opening(b.text))) }
-      else if let panel = matches[b.id] { s.append(Slot(id: panel.id, kind: .panel(panel, stale: stale.contains(b.id)), beat: b.id, range: b.range, words: panel.quote)) }
+      else if let panel = matches[b.id] { s.append(Slot(id: panel.id, kind: .panel(panel, stale: project?.finished != true && stale.contains(b.id)), beat: b.id, range: b.range, words: panel.quote)) }
     }
     s.append(Slot(id: "end-\(p.id)", kind: .end, beat: nil, range: NSRange(location: editor.length, length: 0), words: ""))
     let same = s.map(\.id) == strip.slots.map(\.id)
@@ -129,23 +130,23 @@ extension AppModel {
 
   // MARK: Reels
 
-  func reelPanels(_ id: String, chapter: Int) throws -> (Project, String, [Panel]) {
+  func reelPanels(_ id: String, chapter: Int) throws -> (Project, String, [Panel], last: Bool) {
     guard let p = try store.projects().first(where: { $0.id == id }) else { throw ATError("That piece is not in the library any more.") }
     if project?.id == id { flush() }
     let s = AppModel.study(try store.text(of: id), p.kind, try store.panels(of: id))
     guard let c = s.chapters.first(where: { $0.id == chapter }) else { throw ATError("There is no chapter \(chapter). This piece has \(s.chapters.count).") }
     let ps = s.beats.filter { $0.chapter == chapter }.compactMap { s.matches[$0.id] }
     guard !ps.isEmpty else { throw ATError(s.chapters.count > 1 ? "This chapter has no panels yet. A reel plays the panels you have, so draw one first." : "There are no panels yet. A reel plays the panels you have, so draw one first.") }
-    return (p, c.title, ps)
+    return (p, c.title, ps, c.id == s.chapters.last?.id)
   }
   /// Renders the chapter's existing panels. Draws nothing new.
   func makeReel(_ id: String, chapter: Int, progress: @escaping @MainActor (Double) -> Void) async throws -> URL {
-    let (p, chapterTitle, ps) = try reelPanels(id, chapter: chapter)
+    let (p, chapterTitle, ps, last) = try reelPanels(id, chapter: chapter)
     try FileManager.default.createDirectory(at: ATPaths.reels, withIntermediateDirectories: true)
     let name = [p.title, chapterTitle].filter { !$0.isEmpty }.joined(separator: ", ").components(separatedBy: CharacterSet(charactersIn: "/:\\\n")).joined(separator: " ")
     let out = ATPaths.reels.appendingPathComponent(String(name.prefix(110)) + ".mp4"), part = ATPaths.reels.appendingPathComponent(".\(UUID().uuidString).mp4")
     defer { try? FileManager.default.removeItem(at: part) }
-    try await ReelRenderer.render(title: p.title, chapter: chapterTitle, panels: ps, folder: store.panelFolder(of: id), to: part) { v in Task { @MainActor in progress(v) } }
+    try await ReelRenderer.render(title: p.title, chapter: chapterTitle, panels: ps, folder: store.panelFolder(of: id), finished: p.finished && last, to: part) { v in Task { @MainActor in progress(v) } }
     try Task.checkCancellation()
     _ = try? FileManager.default.removeItem(at: out)
     try FileManager.default.moveItem(at: part, to: out)
@@ -154,7 +155,7 @@ extension AppModel {
   }
   func playReel(_ id: String, chapter: Int) {
     do {
-      let (p, c, _) = try reelPanels(id, chapter: chapter)
+      let (p, c, _, _) = try reelPanels(id, chapter: chapter)
       reel = ReelState(title: p.title, chapter: c); showing = .reel
       reelTask?.cancel()
       reelTask = Task {

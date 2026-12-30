@@ -35,7 +35,7 @@ partial class FirstRoom : Grid {
     var s = Ui.Column(12, Center(Ui.Text("Where did you first write?", "TitleLargeTextBlockStyle")), pages.Pad(0, 24, 0, 20), start, bring); s.Padding = new(24); s.VerticalAlignment = VerticalAlignment.Center;
     Children.Add(new ScrollViewer { Content = s, VerticalContentAlignment = VerticalAlignment.Center });
     KeyDown += (_, e) => { if (e.Key == Windows.System.VirtualKey.Enter && e.OriginalSource is GridViewItem) { m.BeginWriting(pick); e.Handled = true; } else if (e.Key == Windows.System.VirtualKey.Escape) { m.SkipBeginning(); e.Handled = true; } };
-    Loaded += (_, _) => (pages.ContainerFromItem(pages.SelectedItem) as Control)?.Focus(FocusState.Programmatic);
+    Loaded += (_, _) => { pages.ScrollIntoView(pages.SelectedItem); (pages.ContainerFromItem(pages.SelectedItem) as Control)?.Focus(FocusState.Programmatic); };
   }
   static TextBlock Center(TextBlock t) { t.TextAlignment = TextAlignment.Center; t.HorizontalAlignment = HorizontalAlignment.Center; t.MaxWidth = 900; return t; }
 }
@@ -43,7 +43,12 @@ partial class FirstRoom : Grid {
 /// Home. Unfinished work, led by the last thing written in each piece.
 partial class DrawerRoom : Grid {
   readonly MainWindow w; readonly Model m; readonly ScrollViewer scroll = new() { HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
-  public DrawerRoom(MainWindow w) { this.w = w; m = w.Model; Children.Add(scroll); Show(); }
+  public DrawerRoom(MainWindow w) {
+    this.w = w; m = w.Model; Children.Add(scroll); Show();
+    // The empty library looks like a place to type, so it is one. The first letter goes in with the new page, before the page can be given the next one, so none overtakes another.
+    CharacterReceived += (_, e) => { if (begun || m.Pieces.Count > 0 || !m.Loaded || e.Character <= ' ' || char.IsControl(e.Character) || FocusManager.GetFocusedElement(XamlRoot) is TextBox) return; begun = true; e.Handled = true; m.Begin("story", e.Character.ToString()); if (m.Screen == Screen.Drawer) begun = false; };
+  }
+  bool begun;
   public void Show() {
     if (m.Pieces.Count == 0) { scroll.Content = m.Loaded ? Empty() : null; return; }
     var y = scroll.VerticalOffset; Button? lead = null;
@@ -56,12 +61,12 @@ partial class DrawerRoom : Grid {
   StackPanel Empty() {
     var kinds = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Center };
     foreach (var k in new[] { "story", "article", "script", "screenplay" }) { var b = Ui.Button(Say.Kind(k), () => m.Begin(k)).Id("new." + k); b.Padding = new(20, 8, 20, 8); kinds.Children.Add(b); }
-    var c = Papers.Colors("office", m.Dark, null, m.Strong); var t = Sheets.Voice("Start with one line", m.Prefs.Paper, 40, c.Ink); t.TextAlignment = TextAlignment.Center;
+    var c = Papers.Colors("office", m.Dark, null, m.Strong); var t = Sheets.Voice("Start with one line", m.Prefs.Paper, 40, c.Ink); t.TextAlignment = TextAlignment.Center; var line = Ui.Subtle(t, () => m.Begin("story")).Id("drawer.first", "Start with one line"); line.HorizontalAlignment = HorizontalAlignment.Center;
     var drop = Ui.Text("Or drop an old draft here.", quiet: true); drop.TextAlignment = TextAlignment.Center;
-    var s = Ui.Column(24, t, kinds, drop); s.HorizontalAlignment = HorizontalAlignment.Center; s.Margin = new(24, 160, 24, 40); kinds.Loaded += (_, _) => (kinds.Children[0] as Control)?.Focus(FocusState.Programmatic); return s;
+    var s = Ui.Column(24, line, kinds, drop); s.HorizontalAlignment = HorizontalAlignment.Center; s.Margin = new(24, 160, 24, 40); kinds.Loaded += (_, _) => (kinds.Children[0] as Control)?.Focus(FocusState.Programmatic); return s;
   }
   Button Row(Piece p, bool first) {
-    var paper = m.Prefs.Paper; var x = p.Project; var c = Papers.Colors(paper, m.Dark, null, m.Strong); double size = x.Finished ? 20 : first ? 32 : 26; var when = $"{Say.Words(p.Words)}, {(x.Finished ? "finished" : Say.Left(x.Modified))}";
+    var x = p.Project; var paper = m.PaperOf(x); var c = Papers.Colors(paper, m.Dark, null, m.Strong); double size = x.Finished ? 20 : first ? 32 : 26; var when = $"{Say.Words(p.Words)}, {(x.Finished ? "finished" : Say.Left(x.Modified))}";
     var line = Sheets.Voice(p.LastLine == "" ? "…" : p.LastLine, paper, size, c.Ink); line.MaxLines = 4; line.TextTrimming = TextTrimming.WordEllipsis; line.LineHeight = size * 1.35;
     if (Styler.Rtl(p.LastLine, new(0, p.LastLine.Length)) == true) line.FlowDirection = FlowDirection.RightToLeft;
     var words = Ui.Column(first ? 14 : 10, line); if (p.Next is { } n) words.Children.Add(Sheets.Voice("And then: " + n, paper, 16, c.Faint, true));
@@ -70,14 +75,14 @@ partial class DrawerRoom : Grid {
     if (p.Panels.LastOrDefault() is { } art) { double h = first ? 140 : x.Finished ? 84 : 108; g.Children.Add(PanelView.Make(art, m.PanelFolder(x.Id), h * 0.75).At(0, 1)); }
     var b = new Button { Content = Sheets.Make(paper, m.Dark, g), Padding = new(0), HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch, BorderThickness = new(0), CornerRadius = new(paper == "bluescreen" ? 12 : paper == "onebit" ? 0 : 6) }.Id("piece." + x.Id, $"{x.Title}, {when}. Last line: {p.LastLine}");
     b.Click += (_, _) => m.Open(x.Id, p.Caret);
-    b.ContextFlyout = Ui.Menu(Ui.Item("Continue Writing", () => m.Open(x.Id, p.Caret)), new MenuFlyoutSeparator(), Ui.Item(x.Finished ? "Mark as Unfinished" : "Mark as Finished", () => m.Change(x.Id, q => q.Finished = !q.Finished)), Ui.Item("Rename…", async () => { if (await Dialogs.Ask(w, "Rename", "Title", x.Title, "Rename") is { } t) m.Rename(t, x.Id); }), Ui.Item("Show History…", () => _ = Dialogs.History(w, m, x)), new MenuFlyoutSeparator(), Ui.Item("Move to Trash…", () => w.ToTrash(x)));
+    b.ContextFlyout = Ui.Menu(Ui.Item("Continue Writing", () => m.Open(x.Id, p.Caret)), new MenuFlyoutSeparator(), Ui.Item(x.Finished ? "Mark as Unfinished" : "Mark as Finished", () => m.Finish(x.Id, !x.Finished)), Ui.Item("Rename…", async () => { if (await Dialogs.Ask(w, "Rename", "Title", x.Title, "Rename") is { } t) m.Rename(t, x.Id); }), Ui.Item("Show History…", () => _ = Dialogs.History(w, m, x)), new MenuFlyoutSeparator(), Ui.Item("Move to Trash…", () => w.ToTrash(x)));
     return b;
   }
 }
 
 /// Windows' own dialogs.
 static class Dialogs {
-  static bool open;
+  static bool open; public static bool Open => open;
   static async Task<ContentDialogResult> Show(MainWindow w, ContentDialog d) {
     if (open) return ContentDialogResult.None; open = true;
     d.XamlRoot = w.Root; d.RequestedTheme = ((FrameworkElement)w.Content).ActualTheme; d.Style = (Style)Application.Current.Resources["DefaultContentDialogStyle"];
@@ -103,7 +108,7 @@ static class Dialogs {
   }
   public static async Task History(MainWindow w, Model m, Project p) {
     List<Snapshot> all; try { all = Core.Now("snapshots", new { id = p.Id }).To<List<Snapshot>>(); } catch (CoreError e) { m.Speak(e.Message); return; }
-    var c = Papers.Colors(m.Prefs.Paper, m.Dark, null, m.Strong); var text = Sheets.Voice("", m.Prefs.Paper, 17, c.Ink); text.IsTextSelectionEnabled = true; text.LineHeight = 27;
+    var c = Papers.Colors(m.PaperOf(p), m.Dark, null, m.Strong); var text = Sheets.Voice("", m.PaperOf(p), 17, c.Ink); text.IsTextSelectionEnabled = true; text.LineHeight = 27;
     var list = new ListView { Width = 230, Height = 440, SelectionMode = ListViewSelectionMode.Single }.Id("versions", "Versions"); Snapshot? pick = null;
     foreach (var s in all) list.Items.Add(new ListViewItem { Tag = s, Padding = new(12, 8, 12, 8), Content = Ui.Column(0, Ui.Text(Say.When(Say.Date(s.Date))), Ui.Quiet(Say.Words(s.Words) + (s.Reason == "" ? "" : ", " + char.ToLower(s.Reason[0]) + s.Reason[1..]))) });
     var g = new Grid { ColumnSpacing = 16 }; g.ColumnDefinitions.Add(new() { Width = GridLength.Auto }); g.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) }); g.Children.Add(list);

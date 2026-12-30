@@ -82,7 +82,7 @@ public final class DiskStore: DraftStore, @unchecked Sendable {
     return Project(id: id, title: field("title", String.self) ?? draft.flatMap { try? Files.read($0) }.map { Self.title(from: Files.text($0)) } ?? "Untitled",
                    kind: field("kind", WorkKind.self) ?? (draft?.pathExtension == "fountain" ? .screenplay : .story),
                    created: field("created", Date.self) ?? date(source, .creationDate), modified: field("modified", Date.self) ?? date(source, .modificationDate),
-                   style: field("style", PanelStyle.self) ?? .midnightInk, cast: field("cast", [CastEntry].self) ?? [], finished: field("finished", Bool.self) ?? false)
+                   style: field("style", PanelStyle.self) ?? .midnightInk, cast: field("cast", [CastEntry].self) ?? [], finished: field("finished", Bool.self) ?? false, ended: field("ended", Date.self), paper: field("paper", String.self))
   }
   private static func title(from text: String) -> String {
     let line = text.split(whereSeparator: \.isNewline).lazy.map { $0.trimmingCharacters(in: CharacterSet(charactersIn: "#").union(.whitespaces)) }.first { !$0.isEmpty }

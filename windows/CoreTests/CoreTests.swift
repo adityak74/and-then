@@ -35,6 +35,29 @@ import Testing
     _ = try now("putBack", ["entry": entry])
     #expect(try now("text", ["id": id]) as? String == words)
   }
+  @Test func pagesNobodyWroteOnAreUsedAgainAndNotListed() async throws {
+    func listed() async throws -> Set<String> {
+      let all = try #require(try await Core.slow["pieces"]!(Core.shared, Params([:])) as? [Object])
+      return Set(all.compactMap { ($0["project"] as? Object)?["id"] as? String })
+    }
+    func make(_ title: String, _ text: String = "") throws -> String { try #require((now("create", ["title": title, "kind": "article", "text": text]) as? Object)?["id"] as? String) }
+    let empty = try make("Untitled Article"), named = try make("Harbour"), written = try make("Untitled Article", "Hello."), noted = try make("Untitled Article")
+    let note = try now("newNote", ["author": "you", "kind": "note", "quote": "", "text": "Begin with the rain."])
+    _ = try now("saveNotes", ["id": noted, "notes": [note]])
+    let cleared = try make("Untitled Article"); _ = try now("saveText", ["id": cleared, "text": "Once."]); _ = try now("takeSnapshot", ["id": cleared, "reason": "Before"]); _ = try now("saveText", ["id": cleared, "text": ""])
+    #expect(try (now("blank", ["kind": "article"]) as? Object)?["id"] as? String == empty)
+    let l = try await listed()
+    #expect(!l.contains(empty) && l.isSuperset(of: [named, written, noted, cleared]))
+    #expect(try now("text", ["id": empty]) as? String == "")          // hidden, not deleted
+    _ = try now("saveText", ["id": empty, "text": "Now it is something."])
+    #expect(try (now("blank", ["kind": "article"]) as? Object)?["id"] == nil)
+  }
+  @Test func aFinishedPieceKeepsItsPageAndItsDate() throws {
+    var p = try #require(now("create", ["title": "Ended", "kind": "story", "text": "Done."]) as? Object); let id = try #require(p["id"] as? String)
+    p["finished"] = true; p["ended"] = 788_000_000.5; p["paper"] = "bluescreen"; _ = try now("save", ["project": p])
+    let q = try #require((now("projects") as? [Object])?.first { $0["id"] as? String == id })
+    #expect(q["finished"] as? Bool == true && q["paper"] as? String == "bluescreen" && abs((q["ended"] as? Double ?? 0) - 788_000_000.5) < 1)
+  }
   @Test func placesAreCountedAsTheAppCountsThem() throws {
     let o = try #require(now("wordAt", ["text": "👩‍👩‍👧 the kettle", "at": 14]) as? Object)
     #expect(o["start"] as? Int == 13 && o["length"] as? Int == 6)

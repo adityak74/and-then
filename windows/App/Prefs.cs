@@ -15,6 +15,8 @@ class Prefs {
     o = had ?? new();
     Model = o["model"] is { } m ? m.To<ModelSettings>() : new();
     var s = (int?)o["beginning"] is int n && Enum.IsDefined((Beginning)n) ? (Beginning)n : ChosenPaper ? Beginning.Done : Beginning.Page;
+    // Until 0.1.4 every piece shared one page. The older pieces stay on the one they had then.
+    if (o["papersSince"] == null) { o["papersSince"] = Say.Now; o["paperBefore"] = Paper; Write(); }
     step = s == Beginning.Drawing ? Beginning.Going : s == Beginning.Eyes ? Beginning.Done : s;      // closed in the middle: pick up from the writing
     Core.Now("settings", new { model = Model });
   }
@@ -28,6 +30,10 @@ class Prefs {
   }
 
   public string Paper { get => Get("paper", "office"); set => Set("paper", value); }
+  public double PapersSince => Get("papersSince", 0.0); public string PaperBefore => Get("paperBefore", "office");
+  public bool Updates { get => Get("updates", true); set => Set("updates", value); }
+  public double? UpdateCheck { get => (double?)o["updateCheck"]; set => Set("updateCheck", value); }
+  public string? UpdateTold { get => (string?)o["updateTold"]; set => Set("updateTold", value); } public double? UpdateToldAt { get => (double?)o["updateToldAt"]; set => Set("updateToldAt", value); }
   public bool ChosenPaper { get => Get("chosenPaper", false); set => Set("chosenPaper", value); }
   Beginning step;
   public Beginning Step { get => step; set { step = value; Set("beginning", (int)value); } }

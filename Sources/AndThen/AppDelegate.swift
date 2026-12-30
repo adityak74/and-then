@@ -35,17 +35,18 @@ import UniformTypeIdentifiers
   func applicationShouldHandleReopen(_ s: NSApplication, hasVisibleWindows v: Bool) -> Bool { window.makeKeyAndOrderFront(nil); return false }
   func applicationShouldTerminateAfterLastWindowClosed(_ s: NSApplication) -> Bool { false }
   func applicationWillResignActive(_ n: Notification) { model.flush(); model.rememberPlace() }
-  func applicationDidBecomeActive(_ n: Notification) { if window != nil, window.isVisible, NSApp.keyWindow == nil { window.makeKeyAndOrderFront(nil) }; if model.project != nil, model.prefs.lastSync.map({ Date().timeIntervalSince($0) > 60 }) ?? true { model.sync(asked: false) } }
+  func applicationDidBecomeActive(_ n: Notification) { if window != nil, window.isVisible, NSApp.keyWindow == nil { window.makeKeyAndOrderFront(nil) }; model.lookIfDue(); if model.project != nil, model.prefs.lastSync.map({ Date().timeIntervalSince($0) > 60 }) ?? true { model.sync(asked: false) } }
   /// Quitting never drops words that could not be saved: they go into a piece of their own, or the person decides.
   func applicationShouldTerminate(_ s: NSApplication) -> NSApplication.TerminateReply {
     guard window != nil else { return .terminateNow }
     model.flush()
     if model.rescue() { return .terminateNow }
+    model.reopening = false
     let a = NSAlert(); a.messageText = "Your last words could not be saved."; a.informativeText = "Copy them somewhere safe before you quit."
     a.addButton(withTitle: "Go Back"); a.addButton(withTitle: "Quit Anyway").hasDestructiveAction = true
     return a.runModal() == .alertFirstButtonReturn ? .terminateCancel : .terminateNow
   }
-  func applicationWillTerminate(_ n: Notification) { model.prefs.store.set(NSStringFromRect(window.frame), forKey: "window"); model.stop() }
+  func applicationWillTerminate(_ n: Notification) { model.prefs.store.set(NSStringFromRect(window.frame), forKey: "window"); model.stop(); model.finishUpdate() }
   /// An open sheet should not stand in the way of quitting; everything is already saved.
   func windowWillBeginSheet(_ n: Notification) { DispatchQueue.main.async { self.window.attachedSheet?.preventsApplicationTerminationWhenModal = false } }
   func windowDidResignKey(_ n: Notification) { model.flush() }
@@ -80,6 +81,7 @@ import UniformTypeIdentifiers
     let t = NSMutableAttributedString(string: "Klee One by Fontworks and Nanum Pen Script by Sandoll are included under the SIL Open Font License 1.1. The dictionary is Open English WordNet, CC BY 4.0, which grew from Princeton WordNet.", attributes: [.font: NSFont.systemFont(ofSize: 11), .foregroundColor: NSColor.secondaryLabelColor])
     NSApp.orderFrontStandardAboutPanel(options: [.credits: t])
   }
+  @objc func update(_ s: Any?) { window.makeKeyAndOrderFront(nil); model.lookForUpdate(asked: true) }
   @objc func new(_ s: NSMenuItem) { window.makeKeyAndOrderFront(nil); if model.screen == .firstRun { model.skipBeginning() }; model.begin(WorkKind(rawValue: s.representedObject as? String ?? "") ?? .story) }
   @objc func openFile(_ s: Any?) {
     let o = NSOpenPanel(); o.allowsMultipleSelection = true; o.message = "Bring in an old draft. The original file is not changed."
@@ -96,7 +98,7 @@ import UniformTypeIdentifiers
     func field(_ v: NSView) -> NSTextField? { if let f = v as? NSTextField, f.isEditable, f.placeholderString == "Title" { return f }; for s in v.subviews { if let f = field(s) { return f } }; return nil }
     if let f = window.contentView?.superview.flatMap(field) { window.makeFirstResponder(f); f.selectText(nil) }
   }
-  @objc func finish(_ s: Any?) { if let p = model.project { model.change(p.id) { $0.finished.toggle() } } }
+  @objc func finish(_ s: Any?) { if let p = model.project { model.finish(p.id, !p.finished) } }
   @objc func trash(_ s: Any?) { model.confirmTrash() }
   @objc func showTrash(_ s: Any?) { model.showing = .trash }
   @objc func history(_ s: Any?) { if let p = model.project { model.flush(); model.showing = .history(p) } }
@@ -153,7 +155,7 @@ import UniformTypeIdentifiers
     func sys(_ t: String, _ a: Selector, _ k: String = "", _ m: NSEvent.ModifierFlags = .command, tag: Int = 0) -> NSMenuItem { item(t, a, k, m, own: false, tag: tag) }
     let line = { NSMenuItem.separator() }
     let services = NSMenuItem(title: "Services", action: nil, keyEquivalent: ""); services.submenu = NSMenu(); NSApp.servicesMenu = services.submenu
-    _ = menu("And Then", [item("About And Then", #selector(AppDelegate.about)), line(), item("Settings…", #selector(AppDelegate.showSettings), ","), line(), services, line(),
+    _ = menu("And Then", [item("About And Then", #selector(AppDelegate.about)), item("Check for Updates…", #selector(AppDelegate.update), id: "update.check"), line(), item("Settings…", #selector(AppDelegate.showSettings), ","), line(), services, line(),
       sys("Hide And Then", #selector(NSApplication.hide(_:)), "h"), sys("Hide Others", #selector(NSApplication.hideOtherApplications(_:)), "h", [.command, .option]), sys("Show All", #selector(NSApplication.unhideAllApplications(_:))), line(), sys("Quit And Then", #selector(NSApplication.terminate(_:)), "q")])
     let kinds = NSMenuItem(title: "New", action: nil, keyEquivalent: ""); kinds.submenu = NSMenu()
     for k in WorkKind.allCases { kinds.submenu!.addItem(item(k.label, #selector(AppDelegate.new), k == .story ? "n" : "", obj: k.rawValue)) }

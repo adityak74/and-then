@@ -8,6 +8,7 @@ enum Side { Natural, Center, Right }
 /// How one run of a paragraph looks. Later ones win over earlier ones where they overlap; null leaves a thing as it is.
 record struct Run(int At, int Length, bool? Bold = null, bool? Italic = null, double? Size = null, Role? Role = null, bool Code = false);
 record struct Para(int At, int Length, Side Align, double Left, double Right, bool Rtl, List<Run> Runs) {
+  public readonly int End => At + Length;
   /// Nothing about it differs from ordinary writing.
   public readonly bool Plain => Align == Side.Natural && Left == 0 && Right == 0 && !Rtl && Runs.Count == 0;
 }

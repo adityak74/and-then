@@ -63,7 +63,7 @@ struct SlotView: View {
                   } label: { Image(systemName: "ellipsis") }.menuIndicator(.hidden).fixedSize().quietButton().controlSize(.small).accessibilityLabel("More")
                 }
               }
-            }.padding(10).transition(.opacity)
+            }.padding(10).transition(.asymmetric(insertion: .opacity, removal: .opacity.animation(.easeOut(duration: 0.1))))
           }
         }
         Caption(text: slot.words)
@@ -75,11 +75,8 @@ struct SlotView: View {
         .accessibilityElement(children: .ignore).accessibilityLabel("Drawing a panel for: \(slot.words)")
     case .end:
       Button { model.editor.view.setSelectedRange(NSRange(location: model.editor.length, length: 0)); model.editor.center(model.editor.length); model.focusText() } label: {
-        ZStack {
-          EmptyFrame(paper: palette.paper, colors: palette.c)
-          Text("And then?").font(palette.paper.voice(21)).foregroundStyle(palette.c.roomFaint.color)
-        }.frame(width: w, height: h).contentShape(Rectangle())
-      }.buttonStyle(.plain).accessibilityLabel("And then? Go to the end of the text")
+        LastFrame(project: model.project).frame(width: w, height: h).contentShape(Rectangle())
+      }.buttonStyle(.plain).accessibilityLabel(model.project.flatMap { $0.finished ? "The end. \(Say.span($0.created, $0.ended))" : nil } ?? "And then? Go to the end of the text")
     }
   }
 }
@@ -88,6 +85,29 @@ private struct Caption: View {
   let text: String
   var body: some View {
     Text(text).font(palette.paper.voice(16)).foregroundStyle(palette.c.roomInk.color).lineLimit(3).reading(text).textSelection(.disabled)
+  }
+}
+/// The empty frame that asks "And then?". When the piece is finished, a line is drawn all the way round it.
+private struct LastFrame: View {
+  @Environment(Palette.self) private var palette
+  let project: Project?
+  @State private var closed: CGFloat
+  init(project: Project?) { self.project = project; _closed = State(initialValue: project?.finished == true ? 1 : 0) }
+  var body: some View {
+    let done = project?.finished == true, c = palette.c, paper = palette.paper
+    ZStack {
+      EmptyFrame(paper: paper, colors: c).opacity(1 - closed)
+      RoundedRectangle(cornerRadius: paper == .onebit ? 0 : paper == .bluescreen ? 10 : paper == .exercisebook ? 3 : 6, style: .continuous).inset(by: 0.75).trim(from: 0, to: closed).stroke(c.roomInk.color.opacity(0.7), style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
+      // The old words go at once and the new ones wait until the strip has come to rest.
+      let words = AnyTransition.asymmetric(insertion: .opacity.animation(.easeInOut(duration: 0.7).delay(Motion.still ? 0 : 0.7)), removal: .opacity.animation(.easeOut(duration: 0.1)))
+      if done, let p = project {
+        VStack(spacing: 10) {
+          Text("The end.").font(paper.voice(28)).foregroundStyle(c.roomInk.color)
+          Text(Say.span(p.created, p.ended)).font(paper.voice(14)).foregroundStyle(c.roomFaint.color).multilineTextAlignment(.center)
+        }.padding(.horizontal, 20).transition(words)
+      } else { Text("And then?").font(paper.voice(21)).foregroundStyle(c.roomFaint.color).transition(words) }
+    }
+    .onChange(of: done) { _, d in withAnimation(Motion.still ? nil : .easeInOut(duration: d ? 1.4 : 0.4)) { closed = d ? 1 : 0 } }
   }
 }
 struct EmptyFrame: View {

@@ -53,7 +53,7 @@ private struct PieceRow: View {
   @State private var over = false
   @State private var frame = CGRect.zero
   var body: some View {
-    let p = piece.project, paper = palette.paper, own = paper.colors(mood: piece.panels.last?.mood, dark: palette.dark), size: CGFloat = p.finished ? 20 : first ? 34 : 27
+    let p = piece.project, paper = model.paper(of: p), own = paper.colors(mood: piece.panels.last?.mood, dark: palette.dark), size: CGFloat = p.finished ? 20 : first ? 34 : 27
     Button {
       if let w = model.window { model.growFrom = UnitPoint(x: frame.midX / max(1, w.frame.width), y: frame.midY / max(1, w.frame.height)) }
       model.open(p.id, caret: piece.caret)
@@ -89,7 +89,7 @@ private struct PieceRow: View {
     Button("Continue Writing") { model.open(p.id, caret: piece.caret) }
     if piece.reels.count > 1 { Menu("Play as Reel") { ReelChoices(id: p.id, chapters: piece.reels.map { ($0.index, $0.title) }) } } else { Button("Play as Reel") { model.playReel(p.id, chapter: piece.reels.first?.index ?? 0) }.disabled(piece.reels.isEmpty) }
     Divider()
-    Button(p.finished ? "Mark as Unfinished" : "Mark as Finished") { withAnimation(Motion.room) { model.change(p.id) { $0.finished.toggle() } } }
+    Button(p.finished ? "Mark as Unfinished" : "Mark as Finished") { model.finish(p.id, !p.finished) }
     Button("Rename…", action: rename)
     Button("Show History…") { model.showing = .history(p) }
     Divider()
@@ -143,14 +143,22 @@ private struct FirstLine: View {
   @Environment(AppModel.self) private var model
   @Environment(Palette.self) private var palette
   let caretOn: Bool
+  @FocusState private var here: Bool
   var body: some View {
     VStack(alignment: .leading, spacing: 28) {
-      HStack(alignment: .center, spacing: 6) {
+      Button { model.begin(.story) } label: { HStack(alignment: .center, spacing: 6) {
         Text("Start with one line").font(palette.paper.voice(40))
         Rectangle().fill(palette.c.roomAccent.color).frame(width: 3, height: 40).opacity(caretOn ? 1 : 0)
-      }.foregroundStyle(palette.c.roomInk.color)
+      }.foregroundStyle(palette.c.roomInk.color).contentShape(Rectangle()) }.buttonStyle(.plain).control("drawer.first", "Start with one line")
       HStack(spacing: 10) { ForEach(WorkKind.allCases, id: \.self) { k in Button { model.begin(k) } label: { Text(k.label).padding(.horizontal, 6) }.quietButton().controlSize(.large).control("drawer.new.\(k.rawValue)", "New \(k.label)") } }
       Text("Or drop an old draft here.").font(.body).foregroundStyle(palette.c.roomFaint.color)
     }.frame(maxWidth: .infinity, maxHeight: .infinity)
+      .focusable().focusEffectDisabled().focused($here).onAppear { here = true }
+      // It looks like a place to type, so it is one.
+      .onKeyPress(phases: .down) { k in
+        if !model.firstKeys.isEmpty, let e = NSApp.currentEvent, e.type == .keyDown { model.beginTyping(e); return .handled }      // spaces too, once it has begun
+        guard k.modifiers.isDisjoint(with: [.command, .control]), let c = k.characters.unicodeScalars.first, c.value > 32, c.value != 127, !(0xF700...0xF8FF).contains(c.value), let e = NSApp.currentEvent, e.type == .keyDown else { return .ignored }
+        model.beginTyping(e); return .handled
+      }
   }
 }

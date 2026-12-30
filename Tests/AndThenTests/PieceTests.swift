@@ -27,6 +27,60 @@ import Testing
     #expect(m.project?.title == p.title && m.project?.finished == true)
     m.rename("   "); #expect(m.project?.title == "Two lines")
   }
+  @Test func theEndPutsTheMarksAwayAndKeepsThem() throws {
+    defer { done() }
+    let id = try m.store.create(title: WorkKind.story.untitled, kind: .story, text: "Begun. Over.").id; m.open(id)
+    m.addNote(Note(author: "you", kind: .note, quote: "Over.", text: "Is it?")); m.marks()
+    #expect(m.editor.view.marks.count == 1 && m.untitled)
+    type(" Now."); m.finish(id, true)
+    #expect(m.editor.view.marks.isEmpty && m.openNotes.count == 1)
+    m.flush()
+    let p = try #require(m.store.projects().first); #expect(p.finished && p.ended != nil)
+    #expect(try m.store.text(of: id) == "Begun. Over. Now.")
+    m.rename("The Hook"); #expect(!m.untitled && m.project?.finished == true && m.project?.ended == p.ended)
+    m.finish(id, false)
+    #expect(try m.editor.view.marks.count == 1 && m.project?.finished == false && m.store.projects().first?.ended == nil)
+  }
+  @Test func everyPieceKeepsItsOwnPage() throws {
+    defer { done() }
+    let old = Project(title: "Old", kind: .story, created: m.prefs.papersSince.addingTimeInterval(-60)); #expect(m.paper(of: old) == m.prefs.paperBefore)
+    m.dress(.office)
+    let a = try m.store.create(title: "A", kind: .story, text: "One.").id, b = try m.store.create(title: "B", kind: .story, text: "Two.").id
+    m.open(a); m.open(b); m.choose(.exercisebook)
+    #expect(m.project?.paper == Paper.exercisebook.rawValue)
+    m.open(a); #expect(m.prefs.paper == .office && m.palette.paper == .office)
+    m.open(b); #expect(m.prefs.paper == .exercisebook && m.editor.text == "Two.")
+    m.open(a); m.showDrawer(); m.choose(.typewriter)      // from the library: for the next piece, not for these
+    #expect(try m.store.projects().allSatisfy { $0.paper != Paper.typewriter.rawValue })
+  }
+  @Test func anEmptyPageIsUsedAgain() throws {
+    defer { done() }
+    m.begin(.story); let first = try #require(m.project?.id); m.showDrawer()
+    m.begin(.story); #expect(m.project?.id == first); m.showDrawer()
+    m.begin(.article); #expect(try m.project?.id != first && m.store.projects().count == 2); m.showDrawer()
+    m.begin(.story); type("Words."); m.showDrawer()
+    m.begin(.story); let second = try #require(m.project?.id); #expect(second != first)
+    // Emptied, but once written on: its history may hold the only copy, so it is not used again.
+    type("Gone."); m.flush(); try m.store.takeSnapshot(of: second, reason: "Test")
+    m.editor.view.selectAll(nil); m.editor.view.insertText("", replacementRange: m.editor.view.selectedRange()); m.showDrawer()
+    m.begin(.story); #expect(m.project?.id != second && m.project?.id != first)
+    #expect(try m.store.text(of: first) == "Words.")
+  }
+  @Test func aNoteIsPencilUntilItIsOpened() throws {
+    defer { done() }
+    let id = try m.store.create(title: "One", kind: .story, text: "Begun. Over.").id; m.open(id)
+    let n = Note(author: "claude", kind: .note, quote: "Over.", text: "Is it?"); m.addNote(n); m.marks()
+    #expect(m.editor.view.marks.map(\.style) == [.pencil])
+    m.openNote = n.id; #expect(m.editor.view.marks.map(\.style) == [.underline])
+    m.openNote = nil; #expect(m.editor.view.marks.map(\.style) == [.pencil])
+  }
+  @Test func saysWhenItWasBegunAndFinished() {
+    var c = Calendar(identifier: .gregorian); c.timeZone = TimeZone(identifier: "UTC")!
+    let l = Locale(identifier: "en_GB"), day = { (y: Int, m: Int, d: Int) in c.date(from: DateComponents(year: y, month: m, day: d, hour: 12))! }
+    #expect(Say.span(day(2026, 6, 3), day(2026, 12, 29), calendar: c, locale: l) == "Begun 3 June, finished 29 December")
+    #expect(Say.span(day(2025, 6, 3), day(2026, 1, 2), calendar: c, locale: l) == "Begun 3 June 2025, finished 2 January 2026")
+    #expect(Say.span(day(2026, 6, 3), day(2026, 6, 3), calendar: c, locale: l) == "Begun and finished 3 June")
+  }
   @Test func trashingTheOpenPieceTakesItsLastWordsAlong() throws {
     defer { done() }
     let id = try m.store.create(title: "One", kind: .story, text: "Begun.").id; m.open(id)

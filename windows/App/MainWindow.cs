@@ -38,11 +38,11 @@ partial class MainWindow : Window {
     bar.BackRequested += (_, _) => Back(); bar.RightHeader = tools; count.Id("count");
     AutomationProperties.SetLiveSetting(notices, AutomationLiveSetting.Polite); AutomationProperties.SetLiveSetting(lasting, AutomationLiveSetting.Polite);
     model.Changed += p => { if (closing) return; try { Show(p); } catch (Exception e) { Log.Write("Show " + p, e); } };
-    model.Attention = Forward; model.ShowHistory = p => _ = Dialogs.History(this, model, p); model.Picture = Picture;
+    model.Attention = Forward; model.ShowHistory = p => _ = Dialogs.History(this, model, p); model.Picture = Picture; model.Replace = Replace; model.Said = s => Ui.Announce(root, s);
     root.ActualThemeChanged += (_, _) => DispatcherQueue.Later("Theme", () => { if (closing) return; Theme(); Room(); }); Theme();
     var access = new Windows.UI.ViewManagement.AccessibilitySettings(); model.Strong = access.HighContrast;
     Shortcuts(); Dropping(); Place(background);
-    Activated += (_, e) => { if (e.WindowActivationState == WindowActivationState.Deactivated) model.Settle(); else if (model.Project != null && (model.Prefs.LastSync is not { } l || Say.Now - l > 60)) model.Sync(false); };
+    Activated += (_, e) => { if (e.WindowActivationState == WindowActivationState.Deactivated) model.Settle(); else { model.LookIfDue(); if (model.Project != null && (model.Prefs.LastSync is not { } l || Say.Now - l > 60)) model.Sync(false); } };
     AppWindow.Closing += Closing;
     root.PointerMoved += (_, _) => model.Stir();
     // The page needs a width before words are put on it: without one a long piece is broken into a line for every word, and takes ten seconds instead of one.
@@ -75,10 +75,17 @@ partial class MainWindow : Window {
   /// Closing never drops words that could not be saved: they go into a piece of their own, or the person decides.
   async void Closing(AppWindow w, AppWindowClosingEventArgs e) {
     if (closing) return;
-    if (AppWindow.Presenter is OverlappedPresenter o) { model.Prefs.Maximized = o.State == OverlappedPresenterState.Maximized; if (o.State == OverlappedPresenterState.Restored) model.Prefs.Window = [w.Position.X, w.Position.Y, w.Size.Width, w.Size.Height]; }
+    RememberWindow(w);
     if (model.Close()) { closing = model.Draft.Closed = true; return; }
     e.Cancel = true;
     if (await Dialogs.Sure(this, "Your last words could not be saved.", "Copy them somewhere safe before you close And Then.", "Close Anyway", "Go Back")) { closing = model.Draft.Closed = true; Close(); }
+  }
+
+  void RememberWindow(AppWindow w) { if (AppWindow.Presenter is OverlappedPresenter o) { model.Prefs.Maximized = o.State == OverlappedPresenterState.Maximized; if (o.State == OverlappedPresenterState.Restored) model.Prefs.Window = [w.Position.X, w.Position.Y, w.Size.Width, w.Size.Height]; } }
+  /// Makes way for the installer. If the last words cannot be saved, or the installer does not start, this copy stays.
+  bool Replace(string setup) {
+    model.Settle(); if (!model.Close()) return false; RememberWindow(AppWindow);
+    Updates.Install(setup); closing = model.Draft.Closed = true; Close(); return true;
   }
 
   // MARK: What is shown
@@ -113,7 +120,7 @@ partial class MainWindow : Window {
   void Notices() {
     notices.Children.Clear(); lasting.Children.Clear(); lasting.Margin = new(24, model.Notices.Any(n => n.Lasting) ? 4 : 0, 24, model.Notices.Any(n => n.Lasting) ? 8 : 0);
     foreach (var n in model.Notices) {
-      var i = new InfoBar { IsOpen = true, Message = n.Text, Severity = n.Lasting ? InfoBarSeverity.Warning : InfoBarSeverity.Informational, MaxWidth = 640, IsIconVisible = n.Lasting };
+      var i = new InfoBar { IsOpen = true, Message = n.Text, Severity = n.Lasting && !n.Calm ? InfoBarSeverity.Warning : InfoBarSeverity.Informational, MaxWidth = 640, IsIconVisible = n.Lasting };
       if (n.Action is { } a) i.ActionButton = Ui.Button(a, () => { model.Drop(n); n.Run?.Invoke(); });
       i.Closed += (_, _) => model.Drop(n); (n.Lasting ? lasting : notices).Children.Add(i); Ui.Announce(i, n.Text, true);
     }
@@ -145,9 +152,9 @@ partial class MainWindow : Window {
           Ui.Item("Find…", () => model.OpenFind(false), keys: "Ctrl+F"), Ui.Item("Replace…", () => model.OpenFind(true), keys: "Ctrl+Shift+H"), new MenuFlyoutSeparator(),
           Ui.Check("Focus", model.FocusMode, () => model.SetFocus(!model.FocusMode), "Ctrl+Shift+F"), Ui.Item("Bigger Text", () => model.Bigger(0.1), keys: "Ctrl++"), Ui.Item("Smaller Text", () => model.Bigger(-0.1), keys: "Ctrl+-"), Pages(), new MenuFlyoutSeparator(),
           Ui.Sub("Comic Strip", Ui.Item("Draw This Beat", () => model.DrawBeat(model.CaretBeat), keys: "Ctrl+Shift+D"), Ui.Item(model.Undrawn.Count == 0 ? "Everything So Far Is Drawn" : $"Draw Everything So Far ({model.Undrawn.Count})", DrawAll, on: model.Undrawn.Count > 0), Ui.Item("Stop Drawing", model.StopDrawing, on: model.Queue != null || model.Jobs.Count > 0)), new MenuFlyoutSeparator(),
-          Ui.Item("Save and Sync", () => model.Sync(true), keys: "Ctrl+S"), Ui.Item("Save a Copy…", SaveCopy, keys: "Ctrl+Shift+S"), Ui.Item(p.Finished ? "Mark as Unfinished" : "Mark as Finished", () => model.Change(p.Id, x => x.Finished = !x.Finished)), Ui.Item("Move to Trash…", () => ToTrash(p)), new MenuFlyoutSeparator());
+          Ui.Item("Save and Sync", () => model.Sync(true), keys: "Ctrl+S"), Ui.Item("Save a Copy…", SaveCopy, keys: "Ctrl+Shift+S"), Ui.Item(p.Finished ? "Mark as Unfinished" : "Mark as Finished", () => model.Finish(p.Id, !p.Finished)), Ui.Item("Move to Trash…", () => ToTrash(p)), new MenuFlyoutSeparator());
       } else Add(Ui.Item("Open a File…", OpenFiles, keys: "Ctrl+O"), Pages(), Ui.Item("Show Trash…", () => _ = Dialogs.Trash(this, model)), Ui.Item("Save and Sync", () => model.Sync(true), keys: "Ctrl+S"), new MenuFlyoutSeparator());
-      Add(Ui.Item("Settings", OpenSettings, "\uE713", "Ctrl+,"), Ui.Item("Show the Beginning Again", model.ShowBeginningAgain), Ui.Item("About And Then", () => _ = Dialogs.About(this)));
+      Add(Ui.Item("Settings", OpenSettings, "\uE713", "Ctrl+,"), Ui.Item("Show the Beginning Again", model.ShowBeginningAgain), Ui.Item("Check for Updates…", () => model.LookForUpdate(true)), Ui.Item("About And Then", () => _ = Dialogs.About(this)));
     };
     return m;
   }

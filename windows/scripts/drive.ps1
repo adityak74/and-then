@@ -145,6 +145,27 @@ Step 'Nothing is corrected behind the writer''s back' {
 Step 'By keyboard alone' {
   Focus-Draft; Keys '{F6}'; $f = $A::FocusedElement.Current; Check ($f.AutomationId -like 'lens.*') "F6 goes to the lens bar: $($f.AutomationId)"; Keys '{F6}{F6}'; Check ($A::FocusedElement.Current.AutomationId -eq 'draft') 'and comes round to the page'
 }
+Step 'The end, and not yet' {
+  function Piece { Get-ChildItem "$library/Library" -Directory | Where-Object { (Test-Path "$($_.FullName)/draft.md") -and [IO.File]::ReadAllText("$($_.FullName)/draft.md").Contains('Mara set out two cups') } | ForEach-Object { Get-Content -Raw "$($_.FullName)/project.json" | ConvertFrom-Json } | Select-Object -First 1 }
+  $id = (Piece).id; $env:ANDTHEN_AGENT = 'Scout'; & "$App/andthen-mcp.exe" call open_project "{`"id`":`"$id`"}" | Out-Null; Start-Sleep 2; Keys '^+1'; Start-Sleep 1; Find 'lens.pov' | Out-Null; $was = (Drafts) -join '|'; $notes = (Get-ChildItem -Recurse "$library/Library/$id" -Filter 'notes.json' | Get-FileHash).Hash
+  function Mark([string]$what) { Press 'more'; Press (Find $what -Name); Start-Sleep 3 }
+  Mark 'Mark as Finished'; Find 'end.reopen' | Out-Null; Shot '40-the-end'; $j = Piece; Check ($j.finished -and $null -ne $j.ended) 'the piece is finished, with its day'; Check (-not (Try-Find 'lens.pov')) 'the lens bar is gone'; Check (-not (Try-Find 'end.title')) 'a piece with a name is not asked for one'
+  Check (@(Windows | ForEach-Object { $_.FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition) } | Where-Object { $_.Current.AutomationId -like 'note.*' }).Count -eq 0) 'the margin is clear'
+  Check ((Get-ChildItem -Recurse "$library/Library/$id" -Filter 'notes.json' | Get-FileHash).Hash -eq $notes) 'the notes are kept'
+  Keys '^+2'; Start-Sleep 1; Shot '41-the-end-below-the-text'; Keys '^+1'; Start-Sleep 1
+  Press 'end.reopen'; Find 'lens.pov' | Out-Null; $j = Piece; Check (-not $j.finished -and $null -eq $j.ended) 'Keep Writing undoes it'; Check (((Drafts) -join '|') -ceq $was) 'no word changed'; Shot '42-not-yet'
+  Keys '^n'; Start-Sleep 1; Focus-Draft; Keys 'Short, and over.'; Start-Sleep 1; Mark 'Mark as Finished'; $t = Find 'end.title'; $t.SetFocus(); Keys 'A very short one{ENTER}'; Gone 'end.title'; Check ((Text-Of (Find 'title')) -eq 'A very short one') 'an untitled piece is asked for its name'; Press 'end.reopen'
+}
+Step 'A page for each piece' {
+  $n = "$library/Library"; function Paper-Of([string]$words) { Get-ChildItem $n -Directory | Where-Object { (Test-Path "$($_.FullName)/draft.md") -and [IO.File]::ReadAllText("$($_.FullName)/draft.md").Contains($words) } | ForEach-Object { (Get-Content -Raw "$($_.FullName)/project.json" | ConvertFrom-Json).paper } | Select-Object -First 1 }
+  Find 'draft' | Out-Null; Keys '^,'; Choose 'set.page' 'Blue Screen'; Keys '{ESC}'; Find 'draft' | Out-Null; Start-Sleep 1; Check ((Paper-Of 'Short, and over.') -eq 'bluescreen') 'the page is kept with the piece'; Check ((Paper-Of 'Mara set out two cups') -eq 'office') 'the other piece keeps its own'
+  Keys '^l'; Start-Sleep 1; if (Try-Find 'next.field') { Keys '{ESC}' }; if (Try-Find 'draft') { Keys '^l' }; Find 'new' | Out-Null; Start-Sleep 2; Shot '43-pages-in-the-library'
+  $id = Get-ChildItem $n -Directory | Where-Object { (Test-Path "$($_.FullName)/draft.md") -and [IO.File]::ReadAllText("$($_.FullName)/draft.md").Contains('Mara set out two cups') } | Select-Object -First 1 -ExpandProperty Name; Press "piece.$id"; Find 'draft' | Out-Null; Start-Sleep 1; Shot '44-its-own-page'; Check ((Get-Content -Raw "$library/prefs.json" | ConvertFrom-Json).paper -eq 'office') 'it opens on its own page'
+}
+Step 'Empty pages do not pile up' {
+  $dirs = { @(Get-ChildItem "$library/Library" -Directory).Count }; Keys '^n'; Start-Sleep 1; $one = & $dirs; Keys '^n'; Start-Sleep 1; Keys '^l'; Find 'new' | Out-Null; Start-Sleep 1; Keys '^n'; Find 'draft' | Out-Null; Check ((& $dirs) -eq $one) 'New uses the empty page again'
+  Keys '^l'; Find 'new' | Out-Null; Start-Sleep 2; Check (-not (Try-Find 'Untitled Story' -Name)) 'and the library does not show it'; Keys '{ENTER}'; Find 'draft' | Out-Null
+}
 Step 'A long book' {
   $from = Get-ChildItem "$library/Library" -Directory | Where-Object { Test-Path "$($_.FullName)/draft.md" } | Select-Object -First 1; $id = [guid]::NewGuid().ToString(); $to = "$library/Library/$id"; New-Item -ItemType Directory $to | Out-Null
   $j = Get-Content -Raw "$($from.FullName)/project.json" | ConvertFrom-Json; $j.id = $id; $j.title = 'A long book'; $j | ConvertTo-Json -Depth 9 | Set-Content "$to/project.json"
@@ -174,6 +195,16 @@ Step 'It comes back where it was' {
   $t = Try-Find 'draft'; if (-not $t) { Keys '{ENTER}'; Find 'draft' | Out-Null }; Close-App; Start-App; Find 'draft' 30 | Out-Null; Shot '28-again'
 }
 Step 'After a crash' { Focus-Draft; Keys '^{END} Last words.'; Start-Sleep 1; $script:p.Kill(); $script:p.WaitForExit(); Check ((Drafts) -join '' -match 'Last words\.') 'the last words are on disk'; Start-App; Find 'draft' 30 | Out-Null; Find 'Show History' -Name | Out-Null; Shot '29-after-a-crash' }
+Step 'Typing in the empty library' {
+  Close-App; $env:ANDTHEN_HOME = "$library-empty"; New-Item -ItemType Directory "$library-empty" | Out-Null; '{"chosenPaper":true,"beginning":5}' | Set-Content "$library-empty/prefs.json"
+  foreach ($round in 1..3) {
+    if (Test-Path "$library-empty/Library") { Remove-Item -Recurse -Force "$library-empty/Library" }; if ($round -gt 1) { $o = Get-Content -Raw "$library-empty/prefs.json" | ConvertFrom-Json; $o.openPiece = $null; $o | ConvertTo-Json -Depth 9 | Set-Content "$library-empty/prefs.json" }
+    Start-App; Find 'drawer.first' 40 | Out-Null; Start-Sleep 1; if ($round -eq 1) { Shot '45-empty-library' }
+    Front; if ($round -eq 3) { foreach ($c in 'A cat sat by the door.'.ToCharArray()) { [System.Windows.Forms.SendKeys]::SendWait("$c"); Start-Sleep -Milliseconds 70 } } else { [System.Windows.Forms.SendKeys]::SendWait('A cat sat by the door.') }
+    Find 'draft' | Out-Null; Start-Sleep 2; $t = @(Get-ChildItem -Recurse "$library-empty/Library" -Filter 'draft.md' | ForEach-Object { [IO.File]::ReadAllText($_.FullName) }); Check ($t.Count -eq 1 -and $t[0] -ceq 'A cat sat by the door.') "every key in order: '$($t -join '|')'"; if ($round -eq 1) { Shot '46-typed-into-it' }; Close-App
+  }
+  Check (-not (Test-Path "$library-empty/errors.log")) 'nothing went wrong on the way'; $env:ANDTHEN_HOME = $library; Start-App; Find 'draft' 30 | Out-Null
+}
 Step 'Closing' { Close-App; Check (-not (Test-Path "$library/errors.log")) 'nothing went wrong on the way' }
 
 if ($script:p -and -not $script:p.HasExited) { $script:p.Kill() }

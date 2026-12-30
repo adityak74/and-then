@@ -12,7 +12,7 @@ class Card {
   public Card Again() => new() { Lens = Lens, Ask = Ask, Passage = Passage, Problem = Problem, Range = Range, Phase = Phase, Result = Result, Pick = Pick, Arrived = true, By = By };
 }
 class WordCard { public readonly string Id = Guid.NewGuid().ToString(); public string Text = "", Shown = ""; public Span Range; public JsonNode? Entry; public bool All; public int Typed; public bool Differs => !Shown.Equals(Text, StringComparison.CurrentCultureIgnoreCase); }
-class Notice { public readonly string Id = Guid.NewGuid().ToString(); public string Text = ""; public string? Action; public Action? Run; public bool Lasting; }
+class Notice { public readonly string Id = Guid.NewGuid().ToString(); public string Text = ""; public string? Action; public Action? Run; public bool Lasting, Calm; }
 /// What a part of the window shows. The model says which has changed and the window draws that one again.
 enum Part { Screen, Drawer, Title, Card, Word, Foot, Bar, Notes, Notices, Side, Story, Strip, Page, Sync, Find, Presence }
 
@@ -64,7 +64,7 @@ partial class Model {
     if (Screen != Screen.FirstRun && Prefs.OpenPiece is { } id && All().Any(p => p.Id == id)) Open(id, Prefs.Caret(id));
     Refresh();
     if (crashed && (Project ?? All().FirstOrDefault()) is { } last) Speak("And Then closed unexpectedly. Your draft is safe.", "Show History", true, () => ShowHistory?.Invoke(last));
-    After("sync", 4, () => Sync(false));
+    After("sync", 4, () => Sync(false)); WatchForUpdates();
   }
   public Action<Project>? ShowHistory;
   static List<Project> All() => Core.Now("projects").To<List<Project>>();
@@ -86,6 +86,8 @@ partial class Model {
       var t = (string)Core.Now("text", new { id })!;
       Panels = Core.Now("panels", new { id }).To<List<Panel>>(); Notes = Core.Now("notes", new { id }).To<List<Note>>();
       Project = p; lastDisk = t; Greeting = p.Finished ? null : NextLine(Notes); Beats = []; Chapters = []; Matches = []; Stale = []; Words = 0;
+      var page = PaperOf(p); if (page != Prefs.Paper) Prefs.Paper = page;
+      if (p.Paper == null && p.Created >= Prefs.PapersSince) { Change(id, q => q.Paper = page); p = Project; }
       Screen = Screen.Writing; Tell(Part.Screen); Draft.UpdateLayout();
       Log.Took("Read", t0); Dress(); Draft.Load(t, p.IsScreenplay, caret); Log.Took("Page", t0);
       BeginStory(p); Log.Took("Story", t0); Study(); Marks(); Log.Took("Study", t0);
@@ -120,7 +122,26 @@ partial class Model {
     if (FocusMode) SetFocus(false);
     Screen = Screen.Drawer; Prefs.OpenPiece = null; Tell(Part.Screen, Part.Title); Refresh();
   }
-  public void Begin(string kind) { try { Open(Core.Now("create", new { title = Say.Untitled(kind), kind, text = "" })!.Text("id"), 0); } catch (Exception e) { Tell(e); } }
+  /// An empty page nobody wrote on is used again instead of leaving a pile of them. `first` is what was typed to begin with.
+  public void Begin(string kind, string first = "") {
+    Flush();
+    try {
+      var id = Core.Now("blank", new { kind }).Text("id");
+      if (id == "") id = Core.Now("create", new { title = Say.Untitled(kind), kind, text = first })!.Text("id");
+      else if (id != Project?.Id) { var page = Prefs.Paper; Change(id, p => { p.Created = p.Modified = Say.Now; p.Finished = false; p.Ended = null; p.Paper = page; }); if (first != "") Core.Now("saveText", new { id, text = first }); }
+      Open(id, first.Length);
+    } catch (Exception e) { Tell(e); }
+  }
+  /// The end, or not yet. On the page the questions and the pencil marks go, and the empty frame closes.
+  public void Finish(string id, bool on) {
+    Change(id, p => { p.Finished = on; p.Ended = on ? Say.Now : null; });
+    if (Project?.Id != id || Project.Finished != on || Screen != Screen.Writing) return;
+    CloseCard(); CloseWord(); if (Asking != null) StopAsking(); Leaving = false; Greeting = null; Needs = null; Marks();
+    if (on) { Draft.Select(new(Draft.Text.Length, 0)); Draft.Center(Draft.Text.Length); Said?.Invoke("The end."); }
+    Tell(Part.Bar, Part.Foot, Part.Strip); FocusText();
+  }
+  public Action<string>? Said;
+  public bool Untitled => Project is { } p && new[] { "story", "article", "script", "screenplay" }.Any(k => Say.Untitled(k) == p.Title);
   public void Rename(string title, string? id = null) { var t = Regex.Replace(title, @"\s*[\r\n]+\s*", " ").Trim(); if (t != "") Change(id ?? Project?.Id, p => p.Title = t); Tell(Part.Title); }
   /// Changes metadata only, starting from what is on disk so two changes never overwrite each other.
   public void Change(string? id, Action<Project> f) {
@@ -150,7 +171,7 @@ partial class Model {
     listing = true;
     Try(async () => {
       try {
-        var list = (await Core.Later("pieces"))!.AsArray().Select(o => new Piece { Project = o!["project"].To<Project>(), Next = (string?)o["next"], LastLine = o.Text("lastLine"), Caret = (int)o["caret"]!, Words = (int)o["words"]!, PanelCount = (int)o["panelCount"]!, Panels = o["panels"].To<List<Panel>>() }).ToList();
+        var list = (await Core.Later("pieces", new { open = Project?.Id }))!.AsArray().Select(o => new Piece { Project = o!["project"].To<Project>(), Next = (string?)o["next"], LastLine = o.Text("lastLine"), Caret = (int)o["caret"]!, Words = (int)o["words"]!, PanelCount = (int)o["panelCount"]!, Panels = o["panels"].To<List<Panel>>() }).ToList();
         Trashed = Core.Now("trashed")!.AsArray().Count; Pieces = list; Loaded = true;
       } finally { listing = false; }
       if (again) { again = false; Refresh(); return; }
@@ -253,14 +274,16 @@ partial class Model {
 
   public PageColors Colors => Papers.Colors(Prefs.Paper, Dark, null, Strong);
   public void Dress() { Draft.Focused = FocusMode; Draft.Dress(Papers.Text(Prefs.Paper, Project?.Kind ?? "story", Prefs.TextScale, Prefs.Face), Colors); Marks(); Tell(Part.Page, Part.Foot); }
-  public void Choose(string paper) { Prefs.Paper = paper; Prefs.ChosenPaper = true; Dress(); Tell(Part.Drawer); }
+  /// Every piece keeps its own page. A new one begins on the page used last.
+  public string PaperOf(Project p) => p.Paper is { } own && Papers.All.Contains(own) ? own : p.Created < Prefs.PapersSince ? Prefs.PaperBefore : Prefs.Paper;
+  public void Choose(string paper) { if (Project is { } now && now.Paper != paper) Change(now.Id, p => p.Paper = paper); Prefs.Paper = paper; Prefs.ChosenPaper = true; Dress(); Tell(Part.Drawer); }
   public void Bigger(double by) { Prefs.TextScale += by; Dress(); }
   public void SetFocus(bool on) { FocusMode = on; if (on) CloseCard(); Dress(); Tell(Part.Bar, Part.Side, Part.Title); FocusText(); }
 
   // MARK: Talking to the person
 
-  public void Speak(string text, string? action = null, bool lasting = false, Action? run = null) {
-    Notices.RemoveAll(n => n.Text == text); var x = new Notice { Text = text, Action = action, Run = run, Lasting = lasting }; Notices.Add(x); if (Notices.Count > 3) Notices.RemoveAt(0);
+  public void Speak(string text, string? action = null, bool lasting = false, Action? run = null, bool calm = false) {
+    Notices.RemoveAll(n => n.Text == text); var x = new Notice { Text = text, Action = action, Run = run, Lasting = lasting, Calm = calm }; Notices.Add(x); if (Notices.Count > 3) Notices.RemoveAt(0);
     Tell(Part.Notices); if (!lasting) After("notice " + x.Id, 8, () => Drop(x));
   }
   public void Drop(Notice n) { if (Notices.Remove(n)) Tell(Part.Notices); }

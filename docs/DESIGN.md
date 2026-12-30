@@ -4,7 +4,7 @@ A native macOS writing app (SwiftPM, SwiftUI + AppKit, macOS 14+, Command Line T
 
 ## The promise
 1. The writer writes. The app never types into the draft, never autocompletes, never offers the next sentence unasked. There is no API, for the UI's own AI or for agents, that edits the draft. Everything AI-made arrives as a card that goes away, or a margin note/proposal the writer applies.
-2. Captions on panels and reels are the writer's own words, verbatim. Panels draw only what is already on the page. Every strip and reel ends on an empty panel: "And then?"
+2. Captions on panels and reels are the writer's own words, verbatim. Panels draw only what is already on the page. Every strip and reel ends on an empty panel: "And then?" When a piece is marked as finished, a line closes that panel around "The end." with the dates it was begun and finished, the lens bar and margin marks go, and an untitled piece is asked once for a name. "Keep Writing" undoes it.
 3. Nothing is ever lost: plain text files, saved within 300 ms, snapshots, sync with conflict copies.
 
 ## Modules (each owned by one builder; do not edit others' files or Package.swift / ATCore Models+Contracts)
@@ -12,7 +12,7 @@ A native macOS writing app (SwiftPM, SwiftUI + AppKit, macOS 14+, Command Line T
   - `enum Beats { static func split(_ text: String, kind: WorkKind) -> (chapters: [Chapter], beats: [Beat]); static func match(beats: [Beat], panels: [Panel]) -> [Int: Panel]; static func isStale(_ panel: Panel, for beat: Beat) -> Bool }`
   - Chapters: markdown `#`/`##` headings; screenplay: `#` sections if present, else whole text. Beats: break at headings, scene breaks (`***`, `---`, `* * *`), Fountain scene headings; otherwise group paragraphs until about 120 words. Headings alone are not beats. Ranges are UTF-16. Matching: identical text first, then greedy best word-overlap above 0.35, each panel used once. Stale when overlap < 0.6. If several panels match a beat equally prefer the newest.
   - `struct MoodColors { init(mood: String?, dark: Bool); ground, ink, faint, accent: (r,g,b) Doubles 0...1 }`: the window takes its light from the latest panel. nil mood = neutral cool white / near-black. Fixed lightness per role so ink on ground is always >= 7:1, faint >= 4.5:1, accent >= 4.5:1.
-- **ATStore**: `DiskStore`, `CrashGuard`, `SyncEngine`, `FolderRemote`, `DriveRemote`, `Keychain`.
+- **ATStore**: `DiskStore`, `CrashGuard`, `SyncEngine`, `FolderRemote`, `DriveRemote`, `Keychain`, `Updater` (checks GitHub, swaps the app after it quits), `Handover` (carries the sign-in across an update).
 - **ATStudio**: `Studio` (lenses, drawing), `CommandRunner` (claude/codex/custom), `LocalModels` (Ollama on this Mac), `PanelArt` (SVG -> CGImage layers, style finish), `ReelRenderer` (MP4).
 - **ATBridge**: `BridgeServer`, `BridgeClient`, `MCPServer`, `HookRunner`. `andthen-mcp` is the stdio MCP server and also a small CLI.
 - **AndThen**: the app.

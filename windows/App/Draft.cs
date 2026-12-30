@@ -12,6 +12,7 @@ using Windows.ApplicationModel.DataTransfer;
 using Windows.Foundation;
 using Windows.System;
 using Windows.UI;
+using Shape2 = Microsoft.UI.Xaml.Shapes.Shape;
 
 namespace AndThen;
 
@@ -22,6 +23,8 @@ record Mark(string Id, Span Range, Rgb Color, bool Highlight = false);
 partial class Draft : Grid {
   public readonly RichEditBox Box = new();
   readonly Canvas paper = new() { IsHitTestVisible = false }, lines = new() { IsHitTestVisible = false };
+  /// Under the writer's words that have a note: a faint pencil line, and a clear one while the note is open. Drawn beside the text box, never in it.
+  readonly Canvas pencil = new() { IsHitTestVisible = false };
   readonly Rectangle sheet = new(), shade = new(), margin = new() { Width = 1.5 };
   /// Over the text: marks in the margin, cards.
   public readonly Canvas Over = new();
@@ -40,11 +43,11 @@ partial class Draft : Grid {
   public event Action? LookUp;
 
   public Draft() {
-    Children.Add(paper); Children.Add(Box); Children.Add(Over);
+    Children.Add(paper); Children.Add(pencil); Children.Add(Box); Children.Add(Over);
     foreach (var e in new UIElement[] { shade, sheet, lines, margin }) paper.Children.Add(e);
     AutomationProperties.SetAutomationId(Box, "draft"); AutomationProperties.SetName(Box, "Draft");
     Box.AcceptsReturn = true; Box.TextWrapping = TextWrapping.Wrap; Box.BorderThickness = new(0); Box.CornerRadius = new(0);
-    Box.IsTextPredictionEnabled = false; Box.IsSpellCheckEnabled = way != "nospell"; Box.ClipboardCopyFormat = RichEditClipboardFormat.PlainText;
+    Box.IsTextPredictionEnabled = false; Box.IsSpellCheckEnabled = false; Box.ClipboardCopyFormat = RichEditClipboardFormat.PlainText;
     Box.DisabledFormattingAccelerators = DisabledFormattingAccelerators.All; Box.SelectionFlyout = null; Box.IsTabStop = true; Box.UseSystemFocusVisuals = false;
     Box.HorizontalAlignment = HorizontalAlignment.Stretch; Box.VerticalAlignment = VerticalAlignment.Stretch;
     var clear = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
@@ -59,7 +62,7 @@ partial class Draft : Grid {
     Box.Paste += (_, e) => { e.Handled = true; _ = Paste(); };
     Box.PreviewKeyDown += Keys;
     Box.Loaded += (_, _) => { Hook(); if (undressed) { undressed = false; Whole(Selection.At); } else if (rest != null && !going) { going = true; Next(); } };
-    Box.ContextFlyoutTidy(() => LookUp?.Invoke());
+    Box.ContextFlyoutTidy(() => LookUp?.Invoke(), Spellings);
     AllowDrop = true; Box.AllowDrop = true;
     SizeChanged += (_, _) => Arrange();
   }
@@ -67,9 +70,9 @@ partial class Draft : Grid {
     if (scroller != null) return;
     scroller = Ui.Find<ScrollViewer>(Box);
     if (scroller == null) return;
-    scroller.ViewChanged += (_, _) => { Paint(); Moved?.Invoke(); };
+    scroller.ViewChanged += (_, _) => { Spell(); Paint(); Moved?.Invoke(); };
     scroller.HorizontalScrollMode = ScrollMode.Disabled;
-    scroller.LayoutUpdated += (_, _) => { if (Math.Abs(scroller.ExtentHeight - extent) > 0.5) { extent = scroller.ExtentHeight; Paint(); Moved?.Invoke(); } };
+    scroller.LayoutUpdated += (_, _) => { if (Math.Abs(scroller.ExtentHeight - extent) > 0.5) { extent = scroller.ExtentHeight; Ruled(); Paint(); Moved?.Invoke(); } };
     Arrange();
   }
   double extent;
@@ -80,22 +83,21 @@ partial class Draft : Grid {
   string Read() { Box.Document.GetText(TextGetOptions.None, out var t); return (t.EndsWith('\r') ? t[..^1] : t).Replace('\r', '\n').Replace('\v', '\n'); }
 
   public void Load(string text, bool screenplay, int? caret) {
-    var t0 = DateTime.UtcNow; rest = null; late = null; swaps.Clear(); undressed = false;
+    var t0 = DateTime.UtcNow; rest = null; late = null; wrong = []; undressed = false;
     this.screenplay = screenplay; styler = new(Spec, screenplay);
     undo.Clear(); redo.Clear(); marks = [];
     Text = Clean(text); quiet = true;
     Box.Document.SetText(TextSetOptions.None, Text.Replace('\n', '\r'));
-    Log.Took("SetText", t0); Text = Read(); var at = Math.Clamp(caret ?? Text.Length, 0, Text.Length);
+    Log.Took("SetText", t0); Text = Read(); Unknown(); var at = Math.Clamp(caret ?? Text.Length, 0, Text.Length);
     Whole(at); quiet = false;
     Select(new(at, 0)); Log.Took("Load", t0);
-    DispatcherQueue.Later("Page", () => { if (Closed) return; Hook(); Show(Selection.At); Paint(); }, true);
+    DispatcherQueue.Later("Page", () => { if (Closed) return; Hook(); Show(Selection.At); Paint(); Spell(); }, true);
   }
   /// Looks at what the box holds now and works out what changed.
   void Heard() {
     if (quiet) return;
     var now = Read(); var was = Text;
     if (now == was) return;
-    var swap = composing || before.Length > 0 || (DateTime.UtcNow - struck).TotalMilliseconds > 1500 ? null : OwnWord(was, now, before.At, Math.Min(Box.Document.Selection.StartPosition, now.Length));
     int a = was.AsSpan().CommonPrefixLength(now), z = 0, room = Math.Min(was.Length, now.Length) - a;
     // Typing the same letter twice looks the same in either place; the caret says which it was.
     var caret = Box.Document.Selection.StartPosition; if (now.Length > was.Length && a > caret - (now.Length - was.Length) && caret - (now.Length - was.Length) >= 0) { a = caret - (now.Length - was.Length); room = Math.Min(was.Length, now.Length) - a; }
@@ -104,68 +106,34 @@ partial class Draft : Grid {
     Text = now;
     Remember(a, gone, come, null);
     After(a, gone, come, true); before = Selection;
-    if (swap is { } x) { swaps.Add(x); Soon(); }
   }
-  /// Windows may swap a word it takes for a mistake once it is followed by a space, such as a British spelling. Nobody asked for that here, so the
-  /// writer's own word goes back in the next pause. A spelling chosen from the menu is the writer's own act and stays.
-  /// `at` is where the caret was in `was`, `come` where it is in `now`. Null when nothing was swapped, or when it cannot be told apart from what was typed.
-  public static (Span Range, string Theirs, string Own)? OwnWord(string was, string now, int at, int come) {
-    static bool Letter(char c) => char.IsLetterOrDigit(c) || c is '\'' or '’';
-    if (at > was.Length || come > now.Length || !was.AsSpan(at).SequenceEqual(now.AsSpan(come))) return null;          // something after the caret changed too
-    int first = was.AsSpan(0, at).CommonPrefixLength(now.AsSpan(0, come)); if (first >= at) return null;          // only typed
-    int start = first; while (start > 0 && Letter(was[start - 1])) start--;
-    int end = first; while (end < at && Letter(was[end])) end++;
-    int stop = start; while (stop < come && Letter(now[stop])) stop++;
-    if (start == end || stop <= start) return null;
-    var own = was[start..end]; var theirs = now[start..stop]; var tail = now[stop..come]; var had = was[end..at];
-    if (theirs == own || tail == "" || !tail.StartsWith(had, StringComparison.Ordinal)) return null;
-    if (had == "" && tail.Any(Letter) && own.StartsWith(theirs, StringComparison.Ordinal)) return null;          // one word made two
-    return (new(start, theirs.Length), theirs, own);
-  }
-  /// The box takes keys in on its own time, and may drop one when its text or looks are changed at that moment. So nothing is touched while one types; this runs in the first short pause.
-  readonly List<(Span Range, string Theirs, string Own)> swaps = [];
+  // The box takes keys in on its own time and may drop one when its looks are changed at that very moment. So only what really looks different is touched,
+  // which in ordinary writing is nothing, and never while another key is already waiting.
+  [System.Runtime.InteropServices.LibraryImport("user32")] private static partial uint GetQueueStatus(uint kinds);
+  static bool KeysWaiting => (GetQueueStatus(1) >> 16) != 0;
   Microsoft.UI.Dispatching.DispatcherQueueTimer? pause;
-  static readonly string way = Environment.GetEnvironmentVariable("ANDTHEN_TRY") ?? "";
-  static readonly int rest1 = int.TryParse(way, out var w) ? w : 300;
   void Soon() {
-    if (way == "now") { Paused(); return; } if (way == "never") return;
-    if (pause == null) { pause = DispatcherQueue.CreateTimer(); pause.Interval = TimeSpan.FromMilliseconds(rest1); pause.IsRepeating = false; pause.Tick += (_, _) => { try { Paused(); } catch (Exception e) { Log.Write("Pause", e); } }; }
+    if (pause == null) { pause = DispatcherQueue.CreateTimer(); pause.Interval = TimeSpan.FromMilliseconds(60); pause.IsRepeating = false; pause.Tick += (_, _) => { try { Paused(); } catch (Exception e) { Log.Write("Pause", e); } }; }
     pause.Stop(); pause.Start();
   }
   void Paused() {
-    if (Closed || composing) return;
-    foreach (var x in swaps.ToList()) {
-      if (x.Range.End > Text.Length || Text.Substring(x.Range.At, x.Range.Length) != x.Theirs) continue;
-      var s = Selection; if (s.At < x.Range.End) continue;
-      swaps.Remove(x); Remember(x.Range.At, x.Theirs, x.Own, "Own word"); undo.Peek().Silent = true;
-      var by = x.Own.Length - x.Theirs.Length; Put(x.Range.At, x.Theirs, x.Own); Select(new(s.At + by, s.Length));
-    }
-    swaps.Clear();
-    if (late is { } l) { late = null; Restyle(styler.Reach(new(l.At, Math.Min(l.Length, Text.Length - l.At)), Text), true); }
+    if (Closed || composing || late is not { } l) return; if (KeysWaiting) { Soon(); return; }
+    late = null; Restyle(styler.Reach(new(l.At, Math.Min(l.Length, Text.Length - l.At)), Text));
   }
-  DateTime struck = DateTime.MinValue;
   void After(int at, string gone, string come, bool typed = false) {
+    Moves(at, gone, come, typed);
     if (rest is { } left) rest = Shift(left, at, gone.Length, come.Length);
     marks = [.. marks.Select(m => m with { Range = Shift(m.Range, at, gone.Length, come.Length) ?? new(at, 0) }).Where(m => m.Range.Length > 0)];
-    var r = new Span(at, come.Length);
-    late = late is { } l ? Shift(l, at, gone.Length, come.Length) : null; for (var i = swaps.Count; i-- > 0;) if (Shift(swaps[i].Range, at, gone.Length, come.Length) is { } x) swaps[i] = swaps[i] with { Range = x }; else swaps.RemoveAt(i);
-    if (composing || typed && !Simple(at, gone, come)) { late = late is { } m ? new(Math.Min(m.At, at), Math.Max(m.End, r.End) - Math.Min(m.At, at)) : r; Soon(); }
-    else if (typed) { }
-    else if (come.Length > Turn * 4) Whole(at);
-    else if (!Simple(at, gone, come)) Restyle(styler.Reach(r, Text), true);
-    Edited?.Invoke(r, come.Length - gone.Length);
+    wrong = [.. wrong.Where(x => at + gone.Length < x.At || at > x.End).Select(x => Shift(x, at, gone.Length, come.Length) ?? default).Where(x => x.Length > 0)]; Spell();
+    var r = new Span(at, come.Length); late = late is { } l ? Shift(l, at, gone.Length, come.Length) : null; if (late is { } m) r = new(Math.Min(m.At, at), Math.Max(m.End, r.End) - Math.Min(m.At, at));
+    if (come.Length > Turn * 4) { late = null; Whole(at); }
+    else if (composing || typed && KeysWaiting) { late = r; Soon(); }
+    else { late = null; Restyle(styler.Reach(r, Text)); }
+    if (marks.Count > 0 || wrong.Count > 0) Ruled();
+    Edited?.Invoke(new(at, come.Length), come.Length - gone.Length);
     if (Focused || Spec.Paper == "typewriter") Center(Selection.At, true);
   }
   Span? late;
-  /// Ordinary letters in an ordinary paragraph already look as they should.
-  bool Simple(int at, string gone, string come) {
-    if (screenplay || gone.Contains('\n') || come.Contains('\n') || come.Length > 40) return false;
-    var p = Styler.Around(Text, at); if (p.At == 0) return false;
-    var one = styler.Style(Text, p); if (one.Count != 1 || !one[0].Plain) return false;
-    return plainBefore.Contains(p.At) || plainBefore.Add(p.At) && false;
-  }
-  readonly HashSet<int> plainBefore = [];
-
   /// Where a range is once `gone` letters at `at` have become `come`. Null when nothing of it is left.
   public static Span? Shift(Span r, int at, int gone, int come) {
     int a = r.At, b = r.End, end = at + gone, d = come - gone;
@@ -199,7 +167,7 @@ partial class Draft : Grid {
 
   // MARK: Undo. Steps are made of what one does without stopping, as in other editors.
 
-  class Step { public int At; public string Gone = "", Come = ""; public Span Before; public DateTime Time; public string? Name; public Action? Undone; public bool Silent; }
+  class Step { public int At; public string Gone = "", Come = ""; public Span Before; public DateTime Time; public string? Name; public Action? Undone; }
   readonly Stack<Step> undo = new(), redo = new();
   Span before;
   void Remember(int at, string gone, string come, string? name) {
@@ -214,13 +182,12 @@ partial class Draft : Grid {
   /// Runs when the last step is taken back.
   public void OnUndo(Action f) { if (undo.TryPeek(out var u)) u.Undone = f; }
   public bool CanUndo => undo.Count > 0; public bool CanRedo => redo.Count > 0;
-  public void Undo() { if (!undo.TryPop(out var u)) return; Put(u.At, u.Come, u.Gone); Select(u.Before.End <= Text.Length ? u.Before : new(u.At + u.Gone.Length, 0)); Show(Selection.At); redo.Push(u); u.Undone?.Invoke(); if (u.Silent) Undo(); }
-  public void Redo() { if (!redo.TryPop(out var u)) return; Put(u.At, u.Gone, u.Come); Select(new(u.At + u.Come.Length, 0)); Show(Selection.At); undo.Push(u); if (redo.TryPeek(out var next) && next.Silent) Redo(); }
+  public void Undo() { if (!undo.TryPop(out var u)) return; Put(u.At, u.Come, u.Gone); Select(u.Before.End <= Text.Length ? u.Before : new(u.At + u.Gone.Length, 0)); Show(Selection.At); redo.Push(u); u.Undone?.Invoke(); }
+  public void Redo() { if (!redo.TryPop(out var u)) return; Put(u.At, u.Gone, u.Come); Select(new(u.At + u.Come.Length, 0)); Show(Selection.At); undo.Push(u); }
 
   void Keys(object _, KeyRoutedEventArgs e) {
     bool Down(VirtualKey k) => InputKeyboardSource.GetKeyStateForCurrentThread(k).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
     bool ctrl = Down(VirtualKey.Control), shift = Down(VirtualKey.Shift), alt = Down(VirtualKey.Menu);
-    if (!ctrl && !alt && e.Key is not (VirtualKey.Back or VirtualKey.Delete or VirtualKey.Shift)) struck = DateTime.UtcNow; else if (e.Key != VirtualKey.Shift) struck = DateTime.MinValue;
     if (ctrl && !alt && e.Key == VirtualKey.Z) { if (shift) Redo(); else Undo(); e.Handled = true; }
     else if (ctrl && !alt && e.Key == VirtualKey.Y) { Redo(); e.Handled = true; }
     else if (alt && !ctrl && e.Key == VirtualKey.Back) { Undo(); e.Handled = true; }
@@ -250,8 +217,8 @@ partial class Draft : Grid {
   Span? rest; bool going, undressed; const int Turn = 6000;
   void Whole(int near) {
     var t0 = DateTime.UtcNow; rest = null; var all = new Span(0, Text.Length);
-    if (all.Length <= Turn * 4) { Restyle(all); return; }
-    plainBefore.Clear(); quiet = true; Box.Document.BatchDisplayUpdates(); try { Plain(all); } finally { Log.Took("Plain", t0); Box.Document.ApplyDisplayUpdates(); } Log.Took("Shown", t0);
+    var was = quiet; quiet = true; Box.Document.BatchDisplayUpdates(); try { Plain(all); } finally { Log.Took("Plain", t0); Box.Document.ApplyDisplayUpdates(); quiet = was; } Log.Took("Shown", t0);
+    foreach (var m in marks) Draw(m, true); if (all.Length <= Turn * 4) { Restyle(all); return; }
     var a = Math.Max(0, near - Turn); Restyle(new(a, Math.Min(Text.Length - a, Turn * 2))); if (a > 0) Restyle(new(0, 1));
     Log.Took("Near", t0); rest = all; if (!going) { going = true; Next(); }
   }
@@ -273,37 +240,71 @@ partial class Draft : Grid {
     c.Name = Family; c.Size = Points(Spec.Size); c.Bold = FormatEffect.Off; c.Italic = FormatEffect.Off; c.ForegroundColor = Paint(Role.Ink); c.Underline = UnderlineType.None; c.BackgroundColor = Microsoft.UI.Colors.Transparent;
     var p = whole.ParagraphFormat;
     p.SetLineSpacing(LineSpacingRule.Exactly, Points(Spec.Line)); p.SetIndents(0, 0, 0); p.Alignment = ParagraphAlignment.Left; p.RightToLeft = FormatEffect.Off; p.SpaceBefore = 0; p.SpaceAfter = 0;
+    var end = Math.Min(r.End + 1, faces.Count); for (var i = r.At; i < end; i++) { faces[i] = 0; shapes[i] = 0; }
   }
-  void Restyle(Span r, bool next = false) {
-    if (r.At == 0) plainBefore.Clear(); else plainBefore.RemoveWhere(x => x >= r.At);
-    var d = Box.Document; var was = quiet; quiet = true;
-    d.BatchDisplayUpdates();
+  /// How each letter and its paragraph look in the box now, as places in the two lists of looks; -1 when that is not known. One more than the text, for its end.
+  record struct Face(bool Bold, bool Italic, bool Code, Role Role, double Size); record struct Shape(Side Align, double Left, double Right, bool Rtl, bool Top);
+  readonly List<Face> allFaces = [new(false, false, false, Role.Ink, 0)]; readonly List<Shape> allShapes = [default]; List<int> faces = [-1], shapes = [-1];
+  static int Of<T>(List<T> all, T one) { var i = all.IndexOf(one); if (i < 0) { i = all.Count; all.Add(one); } return i; }
+  void Unknown() { faces = [.. Enumerable.Repeat(-1, Text.Length + 1)]; shapes = [.. faces]; }
+  /// Follows a change of the text. Typed letters look like the one before them; where that is not certain they count as not known.
+  void Moves(int at, string gone, string come, bool typed) {
+    int before = at > 0 ? at - 1 : -1; var from = at; var sure = typed && gone.Length == 0 && at < faces.Count && (before < 0 || faces[before] == faces[at]); int f = sure ? faces[at] : typed && gone.Length == 0 && before >= 0 && Text[before] != '\n' && at + come.Length < Text.Length && Text[at + come.Length] == '\n' ? faces[before] : -1, s = at < shapes.Count ? shapes[at] : -1;
+    faces.RemoveRange(at, gone.Length); shapes.RemoveRange(at, gone.Length);
+    if (gone.Contains('\n')) { var p = Styler.Around(Text, at); int a = Math.Min(p.At, at), z = Math.Min(shapes.Count, at + (p.End - Math.Min(p.End, at + come.Length)) + 1); if (shapes.GetRange(a, z - a).Distinct().Count() > 1) { for (var i = a; i < z; i++) shapes[i] = -1; s = -1; } }
+    faces.InsertRange(at, Enumerable.Repeat(f, come.Length)); shapes.InsertRange(at, Enumerable.Repeat(typed || come.Length < 200 ? s : -1, come.Length));
+  }
+  void Restyle(Span r) {
+    if (faces.Count != Text.Length + 1) { Log.Write("Restyle", new InvalidOperationException($"{faces.Count} looks for {Text.Length} letters")); Unknown(); }
+    r = Styler.Paragraphs(Text, new(r.At, Math.Min(r.Length, Text.Length - r.At)));
+    // The page's own top is room before the first paragraph, which may just have become the second.
+    if (r.At == 0 && r.End < Text.Length) r = new(0, Styler.Around(Text, r.End).End);
+    var d = Box.Document; var was = quiet; var begun = false; void Touch() { if (!begun) { begun = true; quiet = true; d.BatchDisplayUpdates(); } }
     try {
-      r = Styler.Paragraphs(Text, new(r.At, Math.Min(r.Length, Text.Length - r.At)));
-      // The page's own top is room before the first paragraph, which may just have become the second.
-      if (next && r.At == 0 && r.End < Text.Length) r = new(0, Styler.Around(Text, r.End).End);
-      var all = styler.Style(Text, r);
-      Plain(r);
+      var all = styler.Style(Text, r); if (r.End == Text.Length && Text.EndsWith('\n') && (all.Count == 0 || all[^1].At < Text.Length)) all.Add(new(Text.Length, 0, Side.Natural, 0, 0, all.Count > 0 && all[^1].Rtl, []));
       foreach (var q in all) {
-        if (!q.Plain) {
-          var f = d.GetRange(q.At, Math.Max(q.At + q.Length, q.At + 1)).ParagraphFormat;
-          if (q.Rtl) f.RightToLeft = FormatEffect.On;
-          if (q.Left != 0 || q.Right != 0) f.SetIndents(0, Points(q.Left), Points(q.Right));
-          if (q.Align != Side.Natural) f.Alignment = q.Align == Side.Center ? ParagraphAlignment.Center : q.Rtl ? ParagraphAlignment.Left : ParagraphAlignment.Right;
-          foreach (var u in q.Runs) {
-            var x = d.GetRange(u.At, u.At + u.Length).CharacterFormat;
-            if (u.Code) x.Name = "Consolas";
-            if (u.Bold == true) x.Bold = FormatEffect.On;
-            if (u.Italic == true) x.Italic = FormatEffect.On;
-            if (u.Size is { } z) x.Size = Points(z);
-            if (u.Role is { } o) x.ForegroundColor = Paint(o);
-          }
+        var end = q.End == Text.Length && (q.Length == 0 || Text[^1] != '\n') ? q.End + 1 : q.End; var shape = Of(allShapes, new(q.Align, q.Left, q.Right, q.Rtl, q.At == 0)); var different = false; for (var i = q.At; i < end && !different; i++) different = shapes[i] != shape;
+        if (different) {
+          Touch(); var f = d.GetRange(q.At, end).ParagraphFormat; f.RightToLeft = q.Rtl ? FormatEffect.On : FormatEffect.Off; f.SetIndents(0, Points(q.Left), Points(q.Right)); f.SpaceBefore = q.At == 0 ? Points(Spec.Top) : 0;
+          f.Alignment = q.Align switch { Side.Center => ParagraphAlignment.Center, Side.Right => q.Rtl ? ParagraphAlignment.Left : ParagraphAlignment.Right, _ => ParagraphAlignment.Left }; for (var i = q.At; i < end; i++) shapes[i] = shape;
         }
-        if (q.At == 0) d.GetRange(0, 1).ParagraphFormat.SpaceBefore = Points(Spec.Top);
+        var want = new Face[end - q.At]; Array.Fill(want, allFaces[0]);
+        foreach (var u in q.Runs) for (var i = Math.Max(0, u.At - q.At); i < Math.Min(want.Length, u.At + u.Length - q.At); i++) { var w = want[i]; want[i] = new(u.Bold ?? w.Bold, u.Italic ?? w.Italic, u.Code || w.Code, u.Role ?? w.Role, u.Size ?? w.Size); }
+        if (end > q.End && q.Length > 0) want[^1] = want[^2];      // the end of the text looks like its last letter, and so will the next one
+        for (var i = 0; i < want.Length;) {
+          var face = Of(allFaces, want[i]); if (faces[q.At + i] == face) { i++; continue; }
+          var j = i + 1; while (j < want.Length && want[j] == want[i] && faces[q.At + j] != face) j++;
+          Touch(); var x = d.GetRange(q.At + i, q.At + j).CharacterFormat; var w = want[i]; x.Name = w.Code ? "Consolas" : Family; x.Size = Points(w.Size == 0 ? Spec.Size : w.Size); x.Bold = w.Bold ? FormatEffect.On : FormatEffect.Off; x.Italic = w.Italic ? FormatEffect.On : FormatEffect.Off; x.ForegroundColor = Paint(w.Role);
+          for (; i < j; i++) faces[q.At + i] = face;
+        }
       }
-      foreach (var m in marks) if (m.Range.At < r.End && m.Range.End > r.At) Draw(m, true);
-    } catch (Exception e) { Log.Write("Restyle", e); } finally { d.ApplyDisplayUpdates(); quiet = was; }
+    } catch (Exception e) { Log.Write("Restyle", e); } finally { if (begun) { d.ApplyDisplayUpdates(); quiet = was; } }
   }
+
+  // MARK: Spelling. Windows' checker reads what is in sight once the writer pauses; words it does not know get a red line, and nothing is changed.
+
+  List<Span> wrong = []; Microsoft.UI.Dispatching.DispatcherQueueTimer? spelling; int spelt;
+  void Spell() {
+    if (spelling == null) { spelling = DispatcherQueue.CreateTimer(); spelling.Interval = TimeSpan.FromMilliseconds(700); spelling.IsRepeating = false; spelling.Tick += (_, _) => { try { Look(); } catch (Exception e) { Log.Write("Spelling", e); } }; }
+    spelling.Stop(); spelling.Start();
+  }
+  async void Look() {
+    try {
+      if (Closed || !Box.IsLoaded || composing) return; int a = At(new(Left, 4)), b = At(new(Left + Column, ActualHeight)); var s = Styler.Paragraphs(Text, new(Math.Min(a, b), Math.Abs(b - a))); if (s.Length > 40000) return;
+      var parts = new List<Span>(); for (var i = s.At; i < s.End;) { var p = Styler.Around(Text, i); if (p.Length == 0) break; parts.Add(p); i = p.End; }
+      var text = Text; var n = ++spelt; var language = Speller.Language; var found = await Task.Run(() => parts.SelectMany(p => Speller.Check(text.Substring(p.At, p.Length), language).Select(x => new Span(p.At + x.At, x.Length))).ToList());
+      if (Closed || n != spelt || Text != text) return; var caret = Selection; found.RemoveAll(x => caret.Length == 0 && x.End == caret.At);      // still being typed
+      if (!found.SequenceEqual(wrong)) { wrong = found; Ruled(); }
+    } catch (Exception e) { Log.Write("Spelling", e); }
+  }
+  int At(Point p) { try { return Math.Clamp(Box.Document.GetRangeFromPoint(p, PointOptions.ClientCoordinates).StartPosition, 0, Text.Length); } catch { return Selection.At; } }
+  /// What the menu offers for the word one has clicked on.
+  List<(string Label, Action Run)> Spellings() {
+    var s = Selection; if (wrong.FirstOrDefault(x => x.At <= s.At && s.End <= x.End) is not { Length: > 0 } r) return []; var word = Text.Substring(r.At, r.Length); var language = Speller.Language;
+    void Fine(bool forGood) { Speller.Accept(word, language, forGood); Look(); }
+    return [.. Speller.Suggest(word, language).Select(w => (w, (Action)(() => { if (r.End <= Text.Length && Text.Substring(r.At, r.Length) == word) Replace(r, w, "Spelling"); }))), ("Add to Dictionary", () => Fine(true)), ("Ignore", () => Fine(false))];
+  }
+
   string Family => Spec.Family.Split(',')[0].Trim();
 
   // MARK: Marks on the writer's words
@@ -313,17 +314,40 @@ partial class Draft : Grid {
     get => marks;
     set {
       if (marks.SequenceEqual(value)) return;
+      if (!marks.Concat(value).Any(m => m.Highlight)) { marks = [.. value]; Ruled(); return; }
       quiet = true; Box.Document.BatchDisplayUpdates();
       foreach (var m in marks.Except(value)) Draw(m, false);
       marks = [.. value]; foreach (var m in marks) Draw(m, true);
-      Box.Document.ApplyDisplayUpdates(); quiet = false;
+      Box.Document.ApplyDisplayUpdates(); quiet = false; Ruled();
     }
   }
+  string? opened; public string? Opened { get => opened; set { opened = value; Ruled(); } }
+  List<(Shape2 Line, double X, double Y)> ruled = []; bool ruling;
+  /// Works out again where the pencil lines go, once things have come to rest.
+  void Ruled() { if (ruling) return; ruling = true; DispatcherQueue.Later("Pencil", () => { ruling = false; if (!Closed) Rule(); }, true); }
+  void Rule() {
+    pencil.Children.Clear(); ruled = []; if (!Box.IsLoaded || scroller == null) return;
+    foreach (var m in marks.Where(m => !m.Highlight && m.Range.End <= Text.Length)) { var open = opened == m.Id; Under(m.Range, w => new Rectangle { Width = w, Height = open ? 2 : 1, Fill = open ? m.Color.Brush : m.Color.Faded(0.4) }); }
+    var red = (Colors.Page.Light < 0.25 ? Rgb.Hex(0xFF8A80) : Rgb.Hex(0xC42B1C)).Brush;
+    foreach (var x in wrong.Where(x => x.End <= Text.Length)) Under(x, w => { var l = new Polyline { Stroke = red, StrokeThickness = 1 }; for (var i = 0; i * 2 <= w; i++) l.Points.Add(new(i * 2, i % 2 * 2)); return l; });
+    Follow();
+  }
+  /// A line under some words, one piece for each line of the page they are on.
+  void Under(Span r, Func<double, Shape2> make) {
+    for (int at = r.At, end = r.End, n = 0; at < end && n < 60; n++) {
+      if (Where(new(at, 0)) is not { } a) break;
+      // The last letter on the same line, by halves.
+      int lo = at, hi = end; while (lo < hi) { var mid = (lo + hi + 1) / 2; if (Where(new(mid, 0)) is { } q && Math.Abs(q.Y - a.Y) < 2) lo = mid; else hi = mid - 1; }
+      var stop = lo; while (stop > at && char.IsWhiteSpace(Text[stop - 1])) stop--;
+      if (stop > at && Where(new(at, stop - at)) is { } w && w.Width > 1) { var l = make(w.Width); ruled.Add((l, w.X, a.Y + Scroll + Spec.Line * 0.80 + 3)); pencil.Children.Add(l); }
+      at = Math.Max(lo, at) + 1;
+    }
+  }
+  void Follow() { foreach (var (l, x, y) in ruled) { Canvas.SetLeft(l, x); Canvas.SetTop(l, y - Scroll); } }
   void Draw(Mark m, bool on) {
-    if (m.Range.End > Text.Length) return;
-    var c = Box.Document.GetRange(m.Range.At, m.Range.End).CharacterFormat;
-    if (m.Highlight) c.BackgroundColor = on ? Colors.Page.Mix(m.Color, 0.25).Color : Microsoft.UI.Colors.Transparent;
-    else c.Underline = on ? UnderlineType.Thick : UnderlineType.None;
+    if (!m.Highlight || m.Range.End > Text.Length) return;
+    var r = on ? m.Range : Styler.Paragraphs(Text, m.Range); var c = Box.Document.GetRange(r.At, r.End).CharacterFormat;      // letters typed at its edge took the colour along
+    c.BackgroundColor = on ? Colors.Page.Mix(m.Color, 0.25).Color : Microsoft.UI.Colors.Transparent;
   }
 
   // MARK: Places
@@ -347,7 +371,9 @@ partial class Draft : Grid {
   public double SheetLeft => Left - (narrow ? 24 : Spec.Left); public double SheetRight => Left + Column + (narrow ? 24 : Spec.Right);
   bool narrow;
   /// How much of the bottom belongs to what floats there.
-  public double Foot = 76;
+  public double Foot = 132;
+  /// Lifts the last line clear of what floats at the bottom, if it is down there.
+  public void ShowEnd() { if (scroller != null && Where(new(Text.Length, 0)) is { } r && r.Y < ActualHeight && r.Y + Spec.Line > ActualHeight - 124) scroller.ChangeView(null, scroller.VerticalOffset + r.Y + Spec.Line - ActualHeight + 124, null, true); }
 
   void Arrange() {
     if (ActualWidth < 1) return;
@@ -359,12 +385,12 @@ partial class Draft : Grid {
     var foot = Focused || Spec.Paper == "typewriter" ? Math.Max(Foot, ActualHeight * 0.42) : Foot;
     var p = new Thickness(Left, 0, Math.Max(0, ActualWidth - Left - Column), foot);
     if (Box.Padding != p) Box.Padding = p;
-    paper.Clip = new RectangleGeometry { Rect = new(0, 0, ActualWidth, ActualHeight) };
-    Paint(); Moved?.Invoke();
+    paper.Clip = new RectangleGeometry { Rect = new(0, 0, ActualWidth, ActualHeight) }; pencil.Clip = new RectangleGeometry { Rect = new(0, 0, ActualWidth, ActualHeight) };
+    Ruled(); Paint(); Moved?.Invoke();
   }
   /// The sheet behind the words, moved along as they scroll.
   void Paint() {
-    if (ActualWidth < 1) return;
+    if (ActualWidth < 1) return; Follow();
     double y = -Scroll, top = 12, line = Spec.Line, a = SheetLeft, b = SheetRight, bottom = Math.Max(ActualHeight + 40, y + extent + Spec.Bottom);
     void Put(FrameworkElement e, double x, double at, double w, double h) { Canvas.SetLeft(e, x); Canvas.SetTop(e, at); e.Width = Math.Max(0, w); e.Height = Math.Max(0, h); }
     var t = Math.Max(-40, y + top);

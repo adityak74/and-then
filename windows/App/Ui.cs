@@ -80,15 +80,16 @@ static class Ui {
     try { (Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer.FromElement(from) ?? Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer.CreatePeerForElement(from))?.RaiseNotificationEvent(Microsoft.UI.Xaml.Automation.Peers.AutomationNotificationKind.Other, now ? Microsoft.UI.Xaml.Automation.Peers.AutomationNotificationProcessing.ImportantMostRecent : Microsoft.UI.Xaml.Automation.Peers.AutomationNotificationProcessing.MostRecent, text, "andthen"); } catch { }
   }
 
-  /// The box's own menu, with spelling and the clipboard, less the buttons that would format a plain text.
-  public static void ContextFlyoutTidy(this RichEditBox box, Action lookUp) {
+  /// The box's own menu, with spelling and the clipboard, less the buttons that would format a plain text, and with other spellings on top.
+  public static void ContextFlyoutTidy(this RichEditBox box, Action lookUp, Func<List<(string Label, Action Run)>> spellings) {
     box.ContextMenuOpening += (_, _) => {
       if (box.ContextFlyout is not TextCommandBarFlyout f) return;
       void Tidy(object? s, object e) {
         foreach (var list in new[] { f.PrimaryCommands, f.SecondaryCommands })
           for (var i = list.Count - 1; i >= 0; i--) if (list[i] is AppBarToggleButton || (list[i] is AppBarButton b && b.Label is "Undo" or "Redo")) list.RemoveAt(i);
         var l = new AppBarButton { Label = "Look Up Word", Icon = Icon("\uE82D"), KeyboardAcceleratorTextOverride = "Ctrl+D" }; l.Click += (_, _) => { f.Hide(); lookUp(); };
-        f.SecondaryCommands.Add(l); f.Opening -= Tidy;
+        f.SecondaryCommands.Add(l); f.Opening -= Tidy; var at = 0;
+        foreach (var (label, run) in spellings()) { var b = new AppBarButton { Label = label }; b.Click += (_, _) => { f.Hide(); run(); }; f.SecondaryCommands.Insert(at++, b); } if (at > 0) f.SecondaryCommands.Insert(at, new AppBarSeparator());
       }
       f.Opening += Tidy;
     };

@@ -11,6 +11,12 @@ func path(_ u: URL) -> String {
 }
 
 extension Core {
+  /// Never named and never written on: no words now or in its history, no notes, no drawings.
+  func blank(_ p: Project) -> Bool {
+    guard WorkKind.allCases.contains(where: { p.title == "Untitled \($0.label)" }), let t = try? store.text(of: p.id), t.allSatisfy(\.isWhitespace) else { return false }
+    return (try? store.notes(of: p.id).isEmpty && store.panels(of: p.id).isEmpty && store.snapshots(of: p.id).isEmpty) ?? false
+  }
+
   /// The pieces and their text.
   static let library: [String: Quick] = [
     "paths": { _, _ in ["root": path(ATPaths.root), "library": path(ATPaths.library), "hooks": path(ATPaths.hooks)] },
@@ -18,6 +24,12 @@ extension Core {
     "ended": { c, _ in c.crash.end(); return true },
     "projects": { c, _ in try plain(c.store.projects()) },
     "create": { c, p in try plain(c.store.create(title: p.string("title"), kind: p.value("kind"), text: p.maybe("text") ?? "")) },
+    // A page of this kind that nobody ever wrote on, to be used again.
+    "blank": { c, p in
+      let kind: WorkKind = try p.value("kind")
+      guard let old = try c.store.projects().first(where: { $0.kind == kind && c.blank($0) }) else { return [:] as Object }
+      return ["id": old.id]
+    },
     "save": { c, p in try c.store.save(p.value("project")); return true },
     "text": { c, p in try c.store.text(of: p.string("id")) },
     "saveText": { c, p in try c.store.saveText(p.string("text"), for: p.string("id")); return true },
@@ -56,8 +68,9 @@ extension Core {
 
   static let librarySlow: [String: Slow] = [
     // Everything the drawer shows, newest first.
-    "pieces": { c, _ in
-      try c.store.projects().map { p -> Object in
+    "pieces": { c, p in
+      let open = p.maybe("open")
+      return try c.store.projects().filter { $0.id == open || !c.blank($0) }.map { p -> Object in
         let t = (try? c.store.text(of: p.id)) ?? "", l = LastLine.of(t), panels = (try? c.store.panels(of: p.id)) ?? []
         var o: Object = ["project": try plain(p), "lastLine": l.line, "caret": l.end, "words": Beats.words(t), "panels": try plain(Array(panels.suffix(3))), "panelCount": panels.count]
         if !p.finished, let n = NextLine.of((try? c.store.notes(of: p.id)) ?? []) { o["next"] = n }

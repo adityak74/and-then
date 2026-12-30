@@ -16,7 +16,9 @@ struct WritingSettings: View {
       Toggle("Keep Track of the Story", isOn: $p.readAlong).onChange(of: p.readAlong) { _, v in model.story?.readsAlong = v }
       Text("After a pause, your assistant reads what is new. People, places and open questions gather in Story.").font(.callout).foregroundStyle(.secondary)
       if p.paper == .typewriter { Toggle("Key and Bell Sounds", isOn: $p.sounds) }
-    }.formStyle(.grouped).onChange(of: p.face) { model.redress() }.onChange(of: p.textScale) { model.redress() }.frame(width: 520, height: 420)
+      Toggle("Look for New Versions", isOn: $p.updates)
+      Text("Once a day, asks GitHub whether there is a newer And Then. You have \(AppModel.version). Nothing is installed until you say so.").font(.callout).foregroundStyle(.secondary)
+    }.formStyle(.grouped).onChange(of: p.face) { model.redress() }.onChange(of: p.textScale) { model.redress() }.frame(width: 520, height: 510)
   }
 }
 struct ModelSettingsView: View {
@@ -38,7 +40,7 @@ struct ModelSettingsView: View {
         }
         if here.first(where: { $0.name == p.model.model })?.thinks == true { Toggle("Think First", isOn: Binding { p.model.think ?? false } set: { p.model.think = $0 }) }
         Picker("Drawings", selection: $p.model.artist) { Text("None").tag(ModelSettings.Provider?.none); Text("The Same Model").tag(ModelSettings.Provider?.some(.local)); Divider(); Text("Claude").tag(ModelSettings.Provider?.some(.claude)); Text("Codex").tag(ModelSettings.Provider?.some(.codex)) }
-        Text("Runs with [Ollama](https://ollama.com). Thinking first is slower and often better. Small models draw poorly, and none of them can look facts up.").font(.callout).foregroundStyle(.secondary)
+        Text("Experimental. Runs with [Ollama](https://ollama.com). Thinking first is slower and often better. Small models draw poorly, and none of them can look facts up.").font(.callout).foregroundStyle(.secondary)
       } else { TextField("Model", text: $p.model.model, prompt: Text("Its own default")) }
       LabeledContent("Status") { HStack { if let s = status { Image(systemName: s.ready ? "checkmark.circle.fill" : "exclamationmark.triangle.fill").foregroundStyle(s.ready ? .green : .orange); Text(s.message).fixedSize(horizontal: false, vertical: true) } else { ProgressView().controlSize(.small) } } }
       Text(p.model.provider == .local ? "It never types into your draft." : "And Then uses the assistant you are already signed in to on this Mac. It never types into your draft.").font(.callout).foregroundStyle(.secondary)

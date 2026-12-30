@@ -11,13 +11,13 @@ public enum ReelRenderer {
 
   public static func duration(panels: Int) -> Double { titleTime + Double(panels) * panelTime + endTime }
 
-  public static func render(title: String, chapter: String, panels: [Panel], folder: URL, to: URL, progress: @escaping @Sendable (Double) -> Void) async throws {
+  public static func render(title: String, chapter: String, panels: [Panel], folder: URL, finished: Bool = false, to: URL, progress: @escaping @Sendable (Double) -> Void) async throws {
     guard !panels.isEmpty else { throw ATError("There are no panels in this chapter yet. Draw at least one, then make the reel.") }
-    let work = Task.detached(priority: .userInitiated) { try await film(title, chapter, panels, folder, to, progress) }
+    let work = Task.detached(priority: .userInitiated) { try await film(title, chapter, panels, folder, finished, to, progress) }
     try await withTaskCancellationHandler { try await work.value } onCancel: { work.cancel() }
   }
 
-  private static func film(_ title: String, _ chapter: String, _ panels: [Panel], _ folder: URL, _ to: URL, _ progress: @Sendable (Double) -> Void) async throws {
+  private static func film(_ title: String, _ chapter: String, _ panels: [Panel], _ folder: URL, _ finished: Bool, _ to: URL, _ progress: @Sendable (Double) -> Void) async throws {
     let fm = FileManager.default
     try fm.createDirectory(at: to.deletingLastPathComponent(), withIntermediateDirectories: true)
     let box = try fm.url(for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: to, create: true), part = box.appendingPathComponent("reel.mp4")
@@ -35,7 +35,7 @@ public enum ReelRenderer {
     guard writer.startWriting() else { throw failed(writer.error) }
     writer.startSession(atSourceTime: .zero)
     let ci = CIContext(options: [.workingColorSpace: PanelArt.space, .cacheIntermediates: false])
-    let reel = Reel(title: title, chapter: chapter, panels: panels, folder: folder), total = Int((duration(panels: panels.count) * Double(fps)).rounded())
+    let reel = Reel(title: title, chapter: chapter, panels: panels, folder: folder, finished: finished), total = Int((duration(panels: panels.count) * Double(fps)).rounded())
     do {
       for n in 0..<total {
         try Task.checkCancellation()
@@ -67,7 +67,7 @@ public enum ReelRenderer {
 
 /// Knows what every moment looks like. Coordinates have their origin at the bottom left.
 final class Reel {
-  private let title: String, chapter: String, panels: [Panel], folder: URL
+  private let title: String, chapter: String, panels: [Panel], folder: URL, finished: Bool
   private var scenes: [Int: Scene] = [:]
   private struct Scene { var layers: [CIImage], words: CIImage, ground: CIImage, tint: Tint, flat: Bool }
   private let W = Double(ReelRenderer.width), H = Double(ReelRenderer.height), artH = Double(ReelRenderer.artHeight)
@@ -79,7 +79,7 @@ final class Reel {
     titleWords = made
     return made
   }
-  init(title: String, chapter: String, panels: [Panel], folder: URL) { self.title = title; self.chapter = chapter; self.panels = panels; self.folder = folder }
+  init(title: String, chapter: String, panels: [Panel], folder: URL, finished: Bool = false) { self.finished = finished; self.title = title; self.chapter = chapter; self.panels = panels; self.folder = folder }
 
   func frame(at t: Double) throws -> CIImage {
     let first = ReelRenderer.titleTime, each = ReelRenderer.panelTime, fade = ReelRenderer.fade, n = panels.count
@@ -113,12 +113,12 @@ final class Reel {
     return opacity(s.words, quoteIn).composited(over: out)
   }
 
-  /// The next panel, still empty, with the caret waiting in it.
+  /// The next panel, still empty, with the caret waiting in it. A finished piece has "The end." there and no caret.
   private func ending(_ t: Double) -> CIImage {
     let tint = lastTint ?? Tint(panels.last!.mood), inset = 72.0
     let frame = CGRect(x: inset, y: H - artH + 24, width: W - 2 * inset, height: artH - 24 - inset)
     var out = endCard(tint, frame)
-    if t.truncatingRemainder(dividingBy: 1.06) < 0.53 {
+    if !finished, t.truncatingRemainder(dividingBy: 1.06) < 0.53 {
       out = solid(tint.ink).cropped(to: CGRect(x: Words.rightToLeft(panels.last!.quote) ? frame.maxX - 93 : frame.minX + 84, y: frame.maxY - 84 - 130, width: 9, height: 130)).composited(over: out)
     }
     return out
@@ -128,7 +128,7 @@ final class Reel {
     if let card { return card }
     let c = PanelArt.context(Int(W), Int(H))!
     c.setStrokeColor(red: tint.ink.r, green: tint.ink.g, blue: tint.ink.b, alpha: 1); c.setLineWidth(7); c.stroke(frame)
-    let made = Words.image([Words.Part(text: "And then?", size: 128, bold: false)], tint: tint).composited(over: CIImage(cgImage: c.makeImage()!)).composited(over: solid(tint.ground))
+    let made = Words.image([Words.Part(text: finished ? "The end." : "And then?", size: 128, bold: false)], tint: tint).composited(over: CIImage(cgImage: c.makeImage()!)).composited(over: solid(tint.ground))
     card = made
     return made
   }

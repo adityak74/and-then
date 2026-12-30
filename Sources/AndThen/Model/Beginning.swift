@@ -144,7 +144,7 @@ extension AppModel {
 
   /// Going back in the middle of something: one optional line first, only if something was written this time.
   func goBack() {
-    if screen == .writing, leaving == nil, prefs.step == .done, edits > 0, edits != askedAt, words >= 20, project?.finished == false, showing == nil { askedAt = edits; closeCard(); word = nil; withAnimation(Motion.quick) { leaving = "" } } else { leaving = nil; showDrawer() }
+    if screen == .writing, leaving == nil, prefs.step == .done, edits > 0, edits != askedAt, words >= 20, project?.finished == false, showing == nil { askedAt = edits; closeCard(); word = nil; editor.showEnd(); withAnimation(Motion.quick) { leaving = "" } } else { leaving = nil; showDrawer() }
   }
   func leaveLine(_ text: String) {
     let t = text.trimmingCharacters(in: .whitespacesAndNewlines)

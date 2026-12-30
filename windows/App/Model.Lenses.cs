@@ -83,7 +83,7 @@ partial class Model {
 
   /// Going back in the middle of something: one optional line first, only if something was written this time.
   public void GoBack() {
-    if (Screen == Screen.Writing && !Leaving && Prefs.Step == Beginning.Done && edits > 0 && edits != askedAt && Words >= 20 && Project?.Finished == false) { askedAt = edits; CloseCard(); CloseWord(); if (FocusMode) SetFocus(false); Leaving = true; Tell(Part.Bar); }
+    if (Screen == Screen.Writing && !Leaving && Prefs.Step == Beginning.Done && edits > 0 && edits != askedAt && Words >= 20 && Project?.Finished == false) { askedAt = edits; CloseCard(); CloseWord(); if (FocusMode) SetFocus(false); Leaving = true; Tell(Part.Bar); Draft.ShowEnd(); }
     else { Leaving = false; ShowDrawer(); }
   }
   public void LeaveLine(string text) {
@@ -217,7 +217,7 @@ partial class Model {
   /// Finds every open note's words again and underlines them. A mark that is still in place keeps its place.
   void Marks() {
     var m = new List<Mark>(); var had = Draft.Marks;
-    foreach (var n in OpenNotes.Where(n => n.ReplyTo == null && n.Quote != "")) {
+    if (Project?.Finished != true) foreach (var n in OpenNotes.Where(n => n.ReplyTo == null && n.Quote != "")) {
       var known = had.FirstOrDefault(x => x.Id == n.Id)?.Range;
       if (known is { } k && k.End <= Draft.Text.Length && Draft.Text.AsSpan(k.At, k.Length).SequenceEqual(n.Quote)) m.Add(new(n.Id, k, Color(n.Author)));
       else if (Find(n.Quote) is { Count: > 0 } f) m.Add(new(n.Id, f.MinBy(x => Math.Abs(x.At - (known?.At ?? x.At))), Color(n.Author)));

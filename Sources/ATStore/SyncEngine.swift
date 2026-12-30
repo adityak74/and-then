@@ -186,7 +186,7 @@ public final class SyncEngine: @unchecked Sendable {
     let copyID = [0..<8, 8..<12, 12..<16, 16..<20, 20..<32].map { h[$0].joined() }.joined(separator: "-")
     guard store.project(copyID) == nil, !store.trashedIDs.contains(copyID) else { return [] }
     var p = store.project(id) ?? Project(title: "Untitled", kind: .story)
-    p.id = copyID; p.title += " (from another device)"; p.created = Date(); p.modified = Date(); p.finished = false
+    p.id = copyID; p.title += " (from another device)"; p.created = Date(); p.modified = Date(); p.finished = false; p.ended = nil
     if path.hasSuffix(".fountain") { p.kind = .screenplay } else if p.kind == .screenplay { p.kind = .story }
     _ = try store.create(p, text: Files.text(data))
     let draft = "\(copyID)/draft.\(p.kind.fileExtension)"

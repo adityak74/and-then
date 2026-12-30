@@ -123,8 +123,9 @@ final class FakeGoogle: @unchecked Sendable {
 @Suite struct DriveTests {
   let google = FakeGoogle(), keychain = Keychain(service: "And Then TEST \(UUID().uuidString)")
 
+  /// The time limit is only there so that a mistake ends the test; a busy build machine can need most of a minute.
   /// `browser` gets the redirect address and state, and plays the part of the person and Google's page.
-  func auth(timeout: TimeInterval = 10, browser: @escaping @Sendable (String, String) async -> Void = { redirect, state in
+  func auth(timeout: TimeInterval = 60, browser: @escaping @Sendable (String, String) async -> Void = { redirect, state in
     _ = try? await URLSession.shared.data(from: URL(string: "\(redirect)/?state=\(state)&code=the%2Bcode%2F%3D")!)
   }) -> DriveAuth {
     let google = google

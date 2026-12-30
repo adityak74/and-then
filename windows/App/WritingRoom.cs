@@ -72,7 +72,7 @@ partial class WritingRoom : Grid {
     }
   }
   void Aside() {
-    var d = m.Draft; string? t = m.Prefs.Step == Beginning.Question && d.Text.Length == 0 ? "What happened today that you’d tell a friend?" : m.Greeting is { } g ? "And then: " + g : null;
+    var d = m.Draft; string? t = m.Prefs.Step == Beginning.Question && d.Text.Length == 0 ? "What happened today that you’d tell a friend?" : m.Greeting is { } g ? "And then: " + g : m.Project?.Finished == true && d.Text.Length > 0 && !m.SideShown("strip") ? "The end." : null;
     var at = t == null ? null : d.Where(new(d.Text.Length, 0)); aside.Visibility = at == null ? Visibility.Collapsed : Visibility.Visible; if (at is not { } r) return;
     aside.Text = t; aside.FontFamily = new(Papers.Voice(m.Prefs.Paper)); aside.FontSize = 17 * Papers.VoiceScale(m.Prefs.Paper); aside.FontStyle = Windows.UI.Text.FontStyle.Italic; aside.Foreground = d.Colors.Faint.Brush; aside.Width = d.Column;
     Canvas.SetLeft(aside, d.Left); Canvas.SetTop(aside, r.Y + d.Spec.Line * 1.2);
@@ -104,12 +104,17 @@ partial class WritingRoom : Grid {
   string? shownBar;
   void Bar() {
     var ready = m.Prefs.Step is Beginning.Done or Beginning.Eyes; var narrow = page.ActualWidth < 700;
-    var what = m.Leaving ? "leaving" : m.FocusMode && m.Asking == null || !ready ? "" : m.Asking ?? (narrow ? "symbols" : "lenses");
+    var what = m.Leaving ? "leaving" : m.Project?.Finished == true && m.Asking == null ? m.FocusMode ? "" : m.Untitled ? "ended, no name" : "ended" : m.FocusMode && m.Asking == null || !ready ? "" : m.Asking ?? (narrow ? "symbols" : "lenses");
     bar.Opacity = m.Typing && m.Asking == null && !m.Leaving ? 0 : 1; bar.IsHitTestVisible = bar.Opacity > 0; bar.OpacityTransition ??= new();
     if (what == shownBar) return; shownBar = what; bar.Children.Clear();
     switch (what) {
       case "": return;
       case "leaving": bar.Children.Add(Field("next.field", "And then? Leave a line for next time", m.LeaveLine, "Skip", "Leave It")); return;
+      // A finished piece asks for nothing, except a name if it never got one.
+      case "ended" or "ended, no name":
+        var end = Ui.Row(10); end.Padding = new(8);
+        if (m.Untitled) { var name = new TextBox { PlaceholderText = "What is it called?", Width = 220 }.Id("end.title", "What is it called?"); name.KeyDown += (_, e) => { if (e.Key == VirtualKey.Enter) { e.Handled = true; m.Rename(name.Text); m.FocusText(); Bar(); } else if (e.Key == VirtualKey.Escape) { e.Handled = true; m.FocusText(); } }; end.Children.Add(name); }
+        end.Children.Add(Ui.Subtle("Keep Writing", () => { if (m.Project is { } p) m.Finish(p.Id, false); }).Id("end.reopen", "Mark as unfinished and keep writing")); bar.Children.Add(Ui.Floating(end, 10)); return;
       case "note": bar.Children.Add(Field("lens.ask.field", "Note to yourself about this passage", m.Answer, "Cancel", "Keep")); return;
       case "question": bar.Children.Add(Field("lens.ask.field", "Ask anything about this passage", m.Answer, "Cancel", "Ask", m.AgentsHere)); return;
     }
@@ -221,7 +226,7 @@ partial class WritingRoom : Grid {
         var b = new Border { Tag = "pointer", CornerRadius = new(12), Padding = new(10, 4, 10, 4), Background = m.Color(p.Author).Readable(Rgb.White, 4.6).Brush, Child = new TextBlock { Text = $"{p.Author}: {p.Label}", Foreground = Rgb.White.Brush, FontSize = 13 } }; marks.Add((k.Id, b));
       } else if (m.Notes.FirstOrDefault(n => n.Id == k.Id) is { } n) {
         var b = Ui.Subtle(new FontIcon { Glyph = n.Kind == "proposal" ? "\uE70F" : "\uE90A", FontSize = 14, Foreground = m.Color(n.Author).Brush }, () => { }).Id("note." + n.Id, $"{(n.Kind == "proposal" ? "Suggested edit" : "Note")} from {Called(n.Author)}. {n.Text}").Tip(n.Text); b.Width = b.Height = 28; b.Padding = new(0);
-        var f = new Flyout { Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedLeft }; f.Opening += (_, _) => f.Content = NoteBody(n, f); b.Flyout = f; marks.Add((k.Id, b));
+        var f = new Flyout { Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedLeft }; f.Opening += (_, _) => { f.Content = NoteBody(n, f); m.Draft.Opened = n.Id; }; f.Closed += (_, _) => { if (m.Draft.Opened == n.Id) m.Draft.Opened = null; }; b.Flyout = f; marks.Add((k.Id, b));
       }
     }
     foreach (var (_, v) in marks) m.Draft.Over.Children.Add(v);

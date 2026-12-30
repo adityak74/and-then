@@ -10,6 +10,7 @@ struct PageChooser: View {
   @Environment(\.colorScheme) private var scheme
   let first: Bool
   @State private var at: Paper?
+  init(first: Bool, start: Paper) { self.first = first; _at = State(initialValue: start) }
   var body: some View {
     GeometryReader { g in
       // Everything but the card keeps its height; in a low window the card and the gaps around it give way.
@@ -18,7 +19,7 @@ struct PageChooser: View {
       VStack(spacing: 0) {
         Spacer(minLength: low ? 8 : 20)
         Text(first ? "Where did you first write?" : "Choose a Page").font(.largeTitle.weight(.semibold))
-        ScrollView(.horizontal) {
+        ScrollViewReader { pages in ScrollView(.horizontal) {
           // Each page has the whole width as its place and the places overlap, so wherever scrolling stops a page is in the middle.
           HStack(spacing: w + 28 - g.size.width) {
             ForEach(Paper.offered) { p in
@@ -29,6 +30,9 @@ struct PageChooser: View {
             }
           }.scrollTargetLayout().padding(.vertical, gap)
         }.scrollIndicators(.never).scrollClipDisabled().scrollTargetBehavior(.viewAligned).scrollPosition(id: $at).frame(height: 480 * k + gap * 2).id(g.size.width)
+          // The page named below is the one in the middle, also on opening and after a resize.
+          .onAppear { let p = at ?? .office; DispatchQueue.main.async { pages.scrollTo(p, anchor: .center); at = p } }
+          .onChange(of: g.size.width) { let p = at ?? .office; DispatchQueue.main.async { pages.scrollTo(p, anchor: .center); at = p } } }
         Text((at ?? .office).label).font(.title2.weight(.semibold)).contentTransition(.opacity)
         Text((at ?? .office).memory).font(.title3).foregroundStyle(.secondary).padding(.top, 2)
         if Paper.offered.count > 1 { HStack(spacing: 8) { ForEach(Paper.offered) { p in Circle().fill(.primary.opacity(at == p ? 0.75 : 0.2)).frame(width: 7, height: 7) } }.padding(.top, low ? 10 : 18).accessibilityHidden(true) }
@@ -38,7 +42,6 @@ struct PageChooser: View {
       }.frame(maxWidth: .infinity, maxHeight: .infinity)
     }
     .background(first ? Color(nsColor: .windowBackgroundColor) : .clear)
-    .onAppear { at = model.prefs.paper }
     .background { Button("") { if first { model.skipBeginning() } else { model.showing = nil } }.keyboardShortcut(.cancelAction).opacity(0).accessibilityHidden(true) }
     .focusable().focusEffectDisabled().onMoveCommand { d in step(d == .left ? -1 : d == .right ? 1 : 0) }
   }
