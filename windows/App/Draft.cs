@@ -58,7 +58,7 @@ partial class Draft : Grid {
     Box.TextCompositionEnded += (_, _) => { composing = false; Heard(); if (late is { } l) { late = null; Restyle(l); } };
     Box.Paste += (_, e) => { e.Handled = true; _ = Paste(); };
     Box.PreviewKeyDown += Keys;
-    Box.Loaded += (_, _) => Hook();
+    Box.Loaded += (_, _) => { Hook(); if (undressed) { undressed = false; Whole(Selection.At); } else if (rest != null && !going) { going = true; Next(); } };
     Box.ContextFlyoutTidy(() => LookUp?.Invoke());
     AllowDrop = true; Box.AllowDrop = true;
     SizeChanged += (_, _) => Arrange();
@@ -80,7 +80,7 @@ partial class Draft : Grid {
   string Read() { Box.Document.GetText(TextGetOptions.None, out var t); return (t.EndsWith('\r') ? t[..^1] : t).Replace('\r', '\n').Replace('\v', '\n'); }
 
   public void Load(string text, bool screenplay, int? caret) {
-    var t0 = DateTime.UtcNow; rest = null;
+    var t0 = DateTime.UtcNow; rest = null; undressed = false;
     this.screenplay = screenplay; styler = new(Spec, screenplay);
     undo.Clear(); redo.Clear(); marks = [];
     Text = Clean(text); quiet = true;
@@ -211,6 +211,7 @@ partial class Draft : Grid {
     Box.SelectionHighlightColor = colors.Accent.Brush;
     // The box picks its caret and scroll bar for a light or a dark ground; the blue screen is dark in either.
     Box.RequestedTheme = colors.Page.Light < 0.25 ? ElementTheme.Dark : ElementTheme.Light;
+    if (!Box.IsLoaded && Text.Length > Turn * 4) { undressed = true; return; }
     var y = scroller?.VerticalOffset; var s = Selection;
     quiet = true;
     var f = Box.Document.GetDefaultCharacterFormat(); f.Size = Points(spec.Size); f.ForegroundColor = colors.Ink.Color; f.Bold = FormatEffect.Off; f.Italic = FormatEffect.Off; Box.Document.SetDefaultCharacterFormat(f);
@@ -221,7 +222,7 @@ partial class Draft : Grid {
   Color Paint(Role r) => (r switch { Role.Faint => Colors.Faint, Role.Accent => Colors.Accent, Role.Bright => Colors.Bright, Role.Mark => Colors.Faint, _ => Colors.Ink }).Color;
 
   /// What of a long piece still has to be styled. A book would hold the window up for seconds, so the part around the caret comes first and the rest follows in turns.
-  Span? rest; bool going; const int Turn = 6000;
+  Span? rest; bool going, undressed; const int Turn = 6000;
   void Whole(int near) {
     var t0 = DateTime.UtcNow; rest = null; var all = new Span(0, Text.Length);
     if (all.Length <= Turn * 4) { Restyle(all); return; }
@@ -232,7 +233,7 @@ partial class Draft : Grid {
   /// The window is closing: nothing may touch the box from here on.
   public bool Closed;
   void Next() => DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => {
-    if (Closed) return;
+    if (Closed) return; if (!Box.IsLoaded) { going = false; return; }      // away from the window it has no width, and every change would take seconds; Loaded goes on with it
     if (rest is not { Length: > 0 } r || r.At >= Text.Length) { rest = null; going = false; Log.Took("Styled", DateTime.UtcNow); return; }
     if (composing) { var t = DispatcherQueue.CreateTimer(); t.Interval = TimeSpan.FromMilliseconds(200); t.IsRepeating = false; t.Tick += (_, _) => Next(); t.Start(); return; }
     var part = Styler.Paragraphs(Text, new(r.At, Math.Min(Turn, Math.Min(r.Length, Text.Length - r.At)))); var held = Where(new(Selection.At, 0))?.Y; var y = Scroll;
