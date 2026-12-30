@@ -29,7 +29,7 @@ $sum | Set-Content -NoNewline "$new.sha256"; Press (Await 'Try Again')
 for ($n = 0; $n -lt 600 -and -not ((Running) -and (Running).Id -ne $old); $n++) { Start-Sleep -Milliseconds 200 }; Check ((Running) -and (Running).Id -ne $old) 'it closed, and the new one opened by itself'
 Check ((Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' | Where-Object DisplayName -like 'And Then*').DisplayVersion -eq '9.9.9') 'the new version is installed'
 Await 'draft' -Id | Out-Null; Start-Sleep 1; Picture '51-updated'; Check ((Get-ChildItem -Recurse "$home2/Library" -Filter draft.md | ForEach-Object { [IO.File]::ReadAllText($_.FullName) } | Sort-Object) -join '|' -ceq 'Hello.|The kettle was still warm.') 'the words are all there'
-Check (-not (Test-Path "$home2/errors.log")) 'nothing went wrong on the way'
+Check (-not $agent.HasExited) 'the agent was left alone'; Check (-not (Test-Path "$home2/errors.log")) 'nothing went wrong on the way'
 $run = Running; $run | Stop-Process; $run.WaitForExit(); Stop-Process $web; if (-not $agent.HasExited) { $agent.Kill() }; $env:ANDTHEN_RELEASES = $null
 
 $p = Start-Process "$app\unins000.exe" '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -PassThru -Wait; Start-Sleep 3
