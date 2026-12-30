@@ -43,7 +43,8 @@ partial class MainWindow : Window {
     Activated += (_, e) => { if (e.WindowActivationState == WindowActivationState.Deactivated) model.Settle(); else if (model.Project != null && (model.Prefs.LastSync is not { } l || Say.Now - l > 60)) model.Sync(false); };
     AppWindow.Closing += Closing;
     root.PointerMoved += (_, _) => model.Stir();
-    model.Start(); Show(Part.Screen);
+    // The page needs a width before words are put on it: without one a long piece is broken into a line for every word, and takes ten seconds instead of one.
+    var begun = false; root.Loaded += (_, _) => { if (begun) return; begun = true; root.UpdateLayout(); model.Start(); Show(Part.Screen); };
     if (background) AppWindow.Show(false); else Activate();
   }
   public XamlRoot Root => root.XamlRoot;
@@ -67,9 +68,9 @@ partial class MainWindow : Window {
   async void Closing(AppWindow w, AppWindowClosingEventArgs e) {
     if (closing) return;
     if (AppWindow.Presenter is OverlappedPresenter o) { model.Prefs.Maximized = o.State == OverlappedPresenterState.Maximized; if (o.State == OverlappedPresenterState.Restored) model.Prefs.Window = [w.Position.X, w.Position.Y, w.Size.Width, w.Size.Height]; }
-    if (model.Close()) { closing = true; return; }
+    if (model.Close()) { closing = model.Draft.Closed = true; return; }
     e.Cancel = true;
-    if (await Dialogs.Sure(this, "Your last words could not be saved.", "Copy them somewhere safe before you close And Then.", "Close Anyway", "Go Back")) { closing = true; Close(); }
+    if (await Dialogs.Sure(this, "Your last words could not be saved.", "Copy them somewhere safe before you close And Then.", "Close Anyway", "Go Back")) { closing = model.Draft.Closed = true; Close(); }
   }
 
   // MARK: What is shown

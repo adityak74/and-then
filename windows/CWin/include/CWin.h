@@ -70,7 +70,6 @@ int cw_gone(int32_t s);                                             // whether t
 int32_t cw_read(int32_t fd, void *out, int32_t room);               // a socket, or stdin
 int32_t cw_write(int32_t fd, const void *data, int32_t length);
 void cw_shutdown(int32_t s);
-void cw_shutdown_write(int32_t s);
 void cw_close(int32_t s);
 void cw_timeout(int32_t s, int reading, int seconds);
 intptr_t cw_lock_file(const uint16_t *path);                        // held until closed or the process ends; -1 when taken

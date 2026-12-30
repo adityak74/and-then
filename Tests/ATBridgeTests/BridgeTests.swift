@@ -122,17 +122,15 @@ import CWin
     await #expect(throws: ATError.self) { try await u.value }
   }
 
+  #if !os(Windows)      // Windows cannot tell a client that has only finished sending from one that has left, and has no `nc -U` that would do so
   @Test func answersAfterHalfClose() async throws {   // echo '{...}' | nc -U agent.sock
     let h = try Home(), c = try Raw(h.socket)
     c.send(#"{"id":1,"method":"slow","params":{"seconds":0.4}}"#)
-    #if os(Windows)
-    cw_shutdown_write(c.fd)
-    #else
     shutdown(c.fd, SHUT_WR)
-    #endif
     #expect(c.read()?["result"] != nil)
     #expect(c.read() == nil)
   }
+  #endif
 
   @Test func turnsAwayTooManyClients() async throws {
     let h = try Home()

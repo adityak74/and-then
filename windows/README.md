@@ -60,4 +60,5 @@ Without a PC, push to the `windows` branch: `.github/workflows/windows.yml` does
 - `ArtTests`, `ReelTests` and the picture test of `BridgeTests`: they check Core Graphics and AVFoundation code that Windows does not have.
 - `RenderTests`: SwiftUI pictures of the Story panel.
 - `LiveTests` (two files): use real assistants, and AppKit or SwiftUI to look at the result.
+- `answersAfterHalfClose`: Windows cannot tell a client that has only finished sending from one that has left.
 - `AndThenTests`: the Mac app itself.

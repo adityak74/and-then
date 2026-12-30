@@ -86,7 +86,7 @@ partial class Model {
       var t = (string)Core.Now("text", new { id })!;
       Panels = Core.Now("panels", new { id }).To<List<Panel>>(); Notes = Core.Now("notes", new { id }).To<List<Note>>();
       Project = p; lastDisk = t; Greeting = p.Finished ? null : NextLine(Notes); Beats = []; Chapters = []; Matches = []; Stale = []; Words = 0;
-      Screen = Screen.Writing; Tell(Part.Screen);
+      Screen = Screen.Writing; Tell(Part.Screen); Draft.UpdateLayout();
       Log.Took("Read", t0); Dress(); Draft.Load(t, p.IsScreenplay, caret); Log.Took("Page", t0);
       BeginStory(p); Log.Took("Story", t0); Study(); Marks(); Log.Took("Study", t0);
       Emit("project.opened", new() { ["id"] = id, ["title"] = p.Title });

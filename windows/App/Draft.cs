@@ -85,10 +85,10 @@ partial class Draft : Grid {
     undo.Clear(); redo.Clear(); marks = [];
     Text = Clean(text); quiet = true;
     Box.Document.SetText(TextSetOptions.None, Text.Replace('\n', '\r'));
-    Text = Read(); var at = Math.Clamp(caret ?? Text.Length, 0, Text.Length);
+    Log.Took("SetText", t0); Text = Read(); var at = Math.Clamp(caret ?? Text.Length, 0, Text.Length);
     Whole(at); quiet = false;
     Select(new(at, 0)); Log.Took("Load", t0);
-    DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => { Hook(); Show(Selection.At); Paint(); });
+    DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => { if (Closed) return; Hook(); Show(Selection.At); Paint(); });
   }
   /// Looks at what the box holds now and works out what changed.
   void Heard() {
@@ -223,13 +223,16 @@ partial class Draft : Grid {
   /// What of a long piece still has to be styled. A book would hold the window up for seconds, so the part around the caret comes first and the rest follows in turns.
   Span? rest; bool going; const int Turn = 6000;
   void Whole(int near) {
-    rest = null; var all = new Span(0, Text.Length);
+    var t0 = DateTime.UtcNow; rest = null; var all = new Span(0, Text.Length);
     if (all.Length <= Turn * 4) { Restyle(all); return; }
-    plainBefore.Clear(); quiet = true; Box.Document.BatchDisplayUpdates(); try { Plain(all); } finally { Box.Document.ApplyDisplayUpdates(); }
+    plainBefore.Clear(); quiet = true; Box.Document.BatchDisplayUpdates(); try { Plain(all); } finally { Log.Took("Plain", t0); Box.Document.ApplyDisplayUpdates(); } Log.Took("Shown", t0);
     var a = Math.Max(0, near - Turn); Restyle(new(a, Math.Min(Text.Length - a, Turn * 2))); if (a > 0) Restyle(new(0, 1));
-    rest = all; if (!going) { going = true; Next(); }
+    Log.Took("Near", t0); rest = all; if (!going) { going = true; Next(); }
   }
+  /// The window is closing: nothing may touch the box from here on.
+  public bool Closed;
   void Next() => DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => {
+    if (Closed) return;
     if (rest is not { Length: > 0 } r || r.At >= Text.Length) { rest = null; going = false; Log.Took("Styled", DateTime.UtcNow); return; }
     if (composing) { var t = DispatcherQueue.CreateTimer(); t.Interval = TimeSpan.FromMilliseconds(200); t.IsRepeating = false; t.Tick += (_, _) => Next(); t.Start(); return; }
     var part = Styler.Paragraphs(Text, new(r.At, Math.Min(Turn, Math.Min(r.Length, Text.Length - r.At)))); var held = Where(new(Selection.At, 0))?.Y; var y = Scroll;

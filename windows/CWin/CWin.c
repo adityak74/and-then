@@ -232,12 +232,10 @@ int32_t cw_accept(int32_t s, int32_t ms) {
   SetHandleInformation((HANDLE)c, HANDLE_FLAG_INHERIT, 0);
   return (int32_t)c;
 }
+// True as soon as the other side has finished sending. Windows does not tell that apart from a client that has left.
 int cw_gone(int32_t s) {
   WSAPOLLFD p = {(SOCKET)s, POLLWRNORM, 0};
-  if (WSAPoll(&p, 1, 0) <= 0 || !(p.revents & (POLLHUP | POLLERR | POLLNVAL))) return 0;
-  // Windows says "hung up" as soon as the other side has finished sending, though it may still be listening. Sending nothing tells the two apart.
-  char none = 0;
-  return send((SOCKET)s, &none, 0, 0) == SOCKET_ERROR;
+  return WSAPoll(&p, 1, 0) > 0 && (p.revents & (POLLHUP | POLLERR | POLLNVAL));
 }
 int32_t cw_read(int32_t fd, void *out, int32_t room) {
   wsa();
@@ -250,7 +248,6 @@ int32_t cw_write(int32_t fd, const void *data, int32_t length) {
   return n == SOCKET_ERROR && WSAGetLastError() == WSAENOTSOCK ? _write(fd, data, length) : n;
 }
 void cw_shutdown(int32_t s) { shutdown((SOCKET)s, SD_BOTH); }
-void cw_shutdown_write(int32_t s) { shutdown((SOCKET)s, SD_SEND); }
 void cw_close(int32_t s) { closesocket((SOCKET)s); }
 void cw_timeout(int32_t s, int reading, int seconds) { DWORD ms = seconds * 1000; setsockopt((SOCKET)s, SOL_SOCKET, reading ? SO_RCVTIMEO : SO_SNDTIMEO, (const char *)&ms, sizeof ms); }
 intptr_t cw_lock_file(const uint16_t *path) {

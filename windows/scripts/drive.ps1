@@ -11,6 +11,16 @@ Add-Type -Namespace W -Name D -MemberDefinition @'
 [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int ChangeDisplaySettingsW(ref Mode m, int f);
 public static string Wide() { var m = new Mode(); m.size = (short)Marshal.SizeOf(typeof(Mode)); Mode best = m; for (int i = 0; EnumDisplaySettingsW(null, i, ref m); i++) if (m.w <= 1600 && m.h <= 1200 && m.w * m.h > best.w * best.h) best = m; return best.w + " x " + best.h + ": " + ChangeDisplaySettingsW(ref best, 0); }
 '@
+Add-Type -Namespace W -Name S -MemberDefinition @'
+[DllImport("user32.dll")] static extern int GetDisplayConfigBufferSizes(uint f, out uint p, out uint m);
+[DllImport("user32.dll")] static extern int QueryDisplayConfig(uint f, ref uint p, byte[] paths, ref uint m, byte[] modes, IntPtr t);
+[DllImport("user32.dll")] static extern int DisplayConfigSetDeviceInfo(byte[] h);
+[DllImport("user32.dll")] static extern int DisplayConfigGetDeviceInfo(byte[] h);
+public static string Scale(int steps) { uint p, m; GetDisplayConfigBufferSizes(2, out p, out m); var a = new byte[p * 72]; var b = new byte[m * 64]; int r = QueryDisplayConfig(2, ref p, a, ref m, b, IntPtr.Zero); if (r != 0 || p == 0) return "scale: no display to change (" + r + ")";
+  var g = new byte[32]; BitConverter.GetBytes(-3).CopyTo(g, 0); BitConverter.GetBytes(32).CopyTo(g, 4); Array.Copy(a, 0, g, 8, 12); int got = DisplayConfigGetDeviceInfo(g);
+  var h = new byte[24]; BitConverter.GetBytes(-4).CopyTo(h, 0); BitConverter.GetBytes(24).CopyTo(h, 4); Array.Copy(a, 0, h, 8, 12); BitConverter.GetBytes(steps).CopyTo(h, 20);
+  return "scale: steps " + steps + " of " + BitConverter.ToInt32(g, 20) + ".." + BitConverter.ToInt32(g, 28) + ", " + got + ", " + DisplayConfigSetDeviceInfo(h); }
+'@
 "Screen: $([W.D]::Wide())"
 New-Item -ItemType Directory -Force $Out | Out-Null
 $library = Join-Path ([IO.Path]::GetTempPath()) "andthen-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
@@ -144,6 +154,22 @@ Step 'A long book' {
   for ($n = 0; $n -lt 100 -and -not [IO.File]::ReadAllText("$to/draft.md").Contains('one after another.'); $n++) { Start-Sleep -Milliseconds 100 }
   $ms = [int]((Get-Date) - $t).TotalMilliseconds; "    76 letters in $ms ms, in $((Find 'count').Current.Name)"; Shot '32-long-book'; Check ($ms -lt 8000) 'typing keeps up'
 }
+Step 'A screenplay' {
+  if (Try-Find 'draft') { Keys '^l'; Start-Sleep 1; if (Try-Find 'next.field') { Keys '{ESC}' }; if (Try-Find 'draft') { Keys '^l' } }; $n = Find 'new'; $n.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Expand(); Start-Sleep 1; Press (Find 'Screenplay' -Name); Find 'draft' | Out-Null; Focus-Draft
+  Keys 'INT. KITCHEN - NIGHT{ENTER}{ENTER}The kettle boils. MARA does not look at it.{ENTER}{ENTER}MARA{ENTER}{(}to nobody{)}{ENTER}You could have rung.{ENTER}{ENTER}CUT TO:'; Start-Sleep 2; Shot '33-screenplay'
+  $f = @(Get-ChildItem -Recurse "$library/Library" -Filter 'draft.fountain'); Check ($f.Count -eq 1 -and [IO.File]::ReadAllText($f[0].FullName) -eq "INT. KITCHEN - NIGHT`n`nThe kettle boils. MARA does not look at it.`n`nMARA`n(to nobody)`nYou could have rung.`n`nCUT TO:") 'it is kept as Fountain'
+}
+Step 'A copy out, and a draft in' {
+  $files = Join-Path ([IO.Path]::GetTempPath()) "files-$PID"; New-Item -ItemType Directory $files | Out-Null
+  Focus-Draft; Keys '^+s'; Start-Sleep 3; Shot '34-save-a-copy'; [System.Windows.Forms.SendKeys]::SendWait("^a$files\kitchen.fountain{ENTER}"); for ($n = 0; $n -lt 40 -and -not (Test-Path "$files\kitchen.fountain"); $n++) { Start-Sleep -Milliseconds 250 }
+  Start-Sleep 1; Check ((Test-Path "$files\kitchen.fountain") -and [IO.File]::ReadAllText("$files\kitchen.fountain").StartsWith('INT. KITCHEN')) 'the copy holds the words'
+  [IO.File]::WriteAllText("$files\old draft.md", "# From a drawer`r`n`r`nThis was written somewhere else.`r`n"); $before = @(Drafts).Count
+  Focus-Draft; Keys '^o'; Start-Sleep 3; [System.Windows.Forms.SendKeys]::SendWait("$files\old draft.md{ENTER}"); for ($n = 0; $n -lt 40 -and @(Drafts).Count -eq $before; $n++) { Start-Sleep -Milliseconds 250 }
+  Start-Sleep 1; Check (((Drafts) -join '|').Contains("# From a drawer`n`nThis was written somewhere else.")) 'the old draft came in, with plain line ends'; Shot '35-brought-in'
+}
+Step 'At 150 per cent' {
+  "    $([W.S]::Scale(2))"; Start-Sleep 3; Find 'draft' | Out-Null; Shot '36-larger'; Keys '^,'; Find 'set.assistant' | Out-Null; Shot '37-larger-settings'; Keys '{ESC}'; Find 'draft' | Out-Null; "    $([W.S]::Scale(0))"; Start-Sleep 2
+}
 Step 'It comes back where it was' {
   $t = Try-Find 'draft'; if (-not $t) { Keys '{ENTER}'; Find 'draft' | Out-Null }; Close-App; Start-App; Find 'draft' 30 | Out-Null; Shot '28-again'
 }
@@ -155,9 +181,9 @@ Stop-Process $google -ErrorAction SilentlyContinue
 Get-ChildItem -Recurse -File $library -ErrorAction SilentlyContinue | ForEach-Object { "$($_.FullName.Substring($library.Length)) $($_.Length)" }
 foreach ($f in 'errors.log', 'prefs.json') { if (Test-Path "$library/$f") { "--- $f"; Get-Content -Raw "$library/$f" } }
 $cdb = "${env:ProgramFiles(x86)}\Windows Kits\10\Debuggers\x64\cdb.exe"
-foreach ($d in Get-ChildItem $dumps -Filter *.dmp | Select-Object -First 1) {
+foreach ($d in Get-ChildItem $dumps -Filter *.dmp | Sort-Object LastWriteTime | Select-Object -First 3) {
   "--- $($d.Name), debugger: $(Test-Path $cdb)"
-  if (Test-Path $cdb) { & $cdb -z $d.FullName -y "srv*$dumps\symbols*https://msdl.microsoft.com/download/symbols" -c '!analyze -v; .ecxr; kc 60; q' 2>&1 | Select-Object -Last 260 }
+  if (Test-Path $cdb) { & $cdb -z $d.FullName -y "srv*$dumps\symbols*https://msdl.microsoft.com/download/symbols" -c '!analyze -v; .ecxr; kc 60; q' 2>&1 | Where-Object { $_ -notmatch 'NatVis|^\s*(Key|Value) ' } | Select-Object -Last 200 }
   Get-WinEvent -FilterHashtable @{ LogName = 'Application'; Level = 2 } -MaxEvents 4 -ErrorAction SilentlyContinue | ForEach-Object Message
 }
 if (Test-Path $env:ANDTHEN_TIMES) { "--- times"; $w = Get-Content $env:ANDTHEN_TIMES; $o = [array]::IndexOf($w, "    -- opening"); if ($o -ge 0) { $w[$o..($w.Count - 1)] | Select-Object -First 40 } }

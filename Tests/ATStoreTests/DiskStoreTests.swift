@@ -7,9 +7,11 @@ import Testing
 import WinSDK
 /// Ends this process at once, with no chance to finish anything, as Task Manager does.
 private func dieNow() { TerminateProcess(GetCurrentProcess(), 9) }
+private let pace = 12.0      // a new process there takes longer to get as far as its first save
 private let killed = ExitTest.Condition.exitCode(9)
 #else
 private func dieNow() { kill(getpid(), SIGKILL) }
+private let pace = 1.0
 private let killed = ExitTest.Condition.signal(SIGKILL)
 #endif
 
@@ -216,12 +218,12 @@ func get(_ url: URL) -> String? { (try? Data(contentsOf: url)).map { String(deco
     await #expect(processExitsWith: killed) { [library = library as String, id = p.id as String, ms = ms as Int] in
       let s = DiskStore(library: URL(fileURLWithPath: library))
       _ = CrashGuard(root: URL(fileURLWithPath: library)).begin()
-      Thread.detachNewThread { Thread.sleep(forTimeInterval: Double(ms) / 1000); dieNow() }
+      Thread.detachNewThread { Thread.sleep(forTimeInterval: Double(ms) / 1000 * pace); dieNow() }
       var i = 0
       while true { i += 1; try s.saveText("begin \(i) " + String(repeating: "\(i) ", count: 20_000) + "end \(i)", for: id) }
     }
     let text = try store.text(of: p.id), parts = text.split(separator: " ")
-    #expect(parts.count == 20_004 && parts.first == "begin" && Set(parts.dropFirst().filter { $0 != "end" }).count == 1)
+    #expect(parts.count == 20_004 && parts.first == "begin" && Set(parts.dropFirst().filter { $0 != "end" }).count == 1, "\(parts.count) words from “\(text.prefix(20))” to “\(text.suffix(20))”")
     #expect(try store.projects().map(\.title) == ["A"])
     #expect(CrashGuard(root: temp["Library"]).begin())
   }
