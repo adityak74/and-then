@@ -299,7 +299,7 @@ partial class Draft : Grid {
   }
   async void Look() {
     try {
-      if (Closed || !Box.IsLoaded || composing) return; int a = At(new(Left, 4)), b = At(new(Left + Column, ActualHeight)); var s = Styler.Paragraphs(Text, new(Math.Min(a, b), Math.Abs(b - a))); if (s.Length > 40000) return;
+      if (Closed || !Box.IsLoaded || composing) return; int a = At(new(0, 4)), b = At(new(Column, ActualHeight)); var s = Styler.Paragraphs(Text, new(Math.Min(a, b), Math.Abs(b - a))); if (s.Length > 40000) return;
       var parts = new List<Span>(); for (var i = s.At; i < s.End;) { var p = Styler.Around(Text, i); if (p.Length == 0) break; parts.Add(p); i = p.End; }
       var text = Text; var n = ++spelt; var language = Speller.Language; var found = await Task.Run(() => parts.SelectMany(p => Speller.Check(text.Substring(p.At, p.Length), language).Select(x => new Span(p.At + x.At, x.Length))).ToList());
       if (Closed || n != spelt || Text != text) return; var caret = Selection; found.RemoveAll(x => caret.Length == 0 && x.End == caret.At);      // still being typed
@@ -363,9 +363,9 @@ partial class Draft : Grid {
 
   public Span Selection { get { var s = Box.Document.Selection; int a = Math.Min(s.StartPosition, Text.Length), b = Math.Min(s.EndPosition, Text.Length); return new(a, b - a); } }
   public void Select(Span r) { Box.Document.Selection.SetRange(r.At, r.End); before = r; }
-  /// The box around some words, in this view. Null when they cannot be seen.
+  /// The box around some words, in this view. Null when they cannot be seen. The text box counts from its own words, inside the room left at the sides.
   public Rect? Where(Span r) {
-    try { Box.Document.GetRange(r.At, Math.Max(r.End, r.At)).GetRect(PointOptions.ClientCoordinates, out var q, out _); return Double(q) ? new Rect(q.X, q.Y, q.Width, q.Height) : null; } catch { return null; }
+    try { Box.Document.GetRange(r.At, Math.Max(r.End, r.At)).GetRect(PointOptions.ClientCoordinates, out var q, out _); return Double(q) ? new Rect(q.X + Left, q.Y, q.Width, q.Height) : null; } catch { return null; }
     static bool Double(Rect q) => !double.IsNaN(q.X) && !double.IsInfinity(q.Y);
   }
   public double Scroll => scroller?.VerticalOffset ?? 0;
