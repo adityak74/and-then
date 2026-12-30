@@ -52,7 +52,13 @@ partial class MainWindow : Window {
   public XamlRoot Root => root.XamlRoot;
   public Model Model => model;
   public void Forward() { if (AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized } o) o.Restore(); AppWindow.Show(); Activate(); }
-  void Theme() { model.Dark = root.ActualTheme == ElementTheme.Dark; if (AppWindow.TitleBar is { } t) t.PreferredTheme = model.Dark ? TitleBarTheme.Dark : TitleBarTheme.Light; drop.BorderBrush = Ui.Theme("AccentFillColorDefaultBrush"); model.Dress(); }
+  /// The window's own buttons. Windows will not take the change while it is drawing them, so it is asked again.
+  void Caption(int tries) {
+    if (closing || AppWindow.TitleBar is not { } t) return;
+    try { t.PreferredTheme = model.Dark ? TitleBarTheme.Dark : TitleBarTheme.Light; }
+    catch (System.Runtime.InteropServices.COMException e) { if (tries == 0) { Log.Write("Caption", e); return; } var again = DispatcherQueue.CreateTimer(); again.Interval = TimeSpan.FromMilliseconds(50); again.IsRepeating = false; again.Tick += (_, _) => Caption(tries - 1); again.Start(); }
+  }
+  void Theme() { model.Dark = root.ActualTheme == ElementTheme.Dark; Caption(20); drop.BorderBrush = Ui.Theme("AccentFillColorDefaultBrush"); model.Dress(); }
 
   void Place(bool background) {
     var k = Scale; var area = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Primary).WorkArea; int w0 = Math.Min((int)(1200 * k), area.Width - 40), h0 = Math.Min((int)(820 * k), area.Height - 40);

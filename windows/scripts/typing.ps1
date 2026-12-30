@@ -13,13 +13,17 @@ foreach ($way in $Ways) {
   $env:ANDTHEN_TRY = $way; $env:ANDTHEN_HOME = Join-Path ([IO.Path]::GetTempPath()) "typing-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
   $p = Start-Process $exe -PassThru; (Await 'start').GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Await 'draft' | Out-Null; Start-Sleep 1
   foreach ($kind in 'story', 'screenplay') {
-    foreach ($round in 1..($Rounds + 1)) {
-      $made = & "$App/andthen-mcp.exe" call create_project "{`"title`":`"Typing`",`"kind`":`"$kind`"}" | Out-String; $id = [regex]::Match($made, '"id"\s*:\s*"([^"]+)"').Groups[1].Value; & "$App/andthen-mcp.exe" call open_project "{`"id`":`"$id`"}" | Out-Null
+    foreach ($round in 1..($Rounds * 2)) {
+      # A new piece each time: Ctrl+L goes home, Escape leaves the line for next time.
+      $before = @(Get-ChildItem "$env:ANDTHEN_HOME/Library" -Directory -ErrorAction SilentlyContinue | ForEach-Object Name)
+      if ($kind -eq 'story') { [System.Windows.Forms.SendKeys]::SendWait('^n') } else {
+        (Await 'draft').SetFocus(); [System.Windows.Forms.SendKeys]::SendWait('^l'); Start-Sleep 1; if (Look 'next.field') { [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep 1 }; if (Look 'draft') { [System.Windows.Forms.SendKeys]::SendWait('^l'); Start-Sleep 1 }
+        (Await 'new').SetFocus(); [System.Windows.Forms.SendKeys]::SendWait('%{DOWN}'); Start-Sleep 1; [System.Windows.Forms.SendKeys]::SendWait('{DOWN}{DOWN}{DOWN}{ENTER}') }
       Start-Sleep 1; (Await 'draft').SetFocus(); Start-Sleep -Milliseconds 300
       $want = if ($kind -eq 'story') { $story * 3 } else { $script * 3 }; $keys = Escaped $want; $t = Get-Date
-      if ($round -le $Rounds) { [System.Windows.Forms.SendKeys]::SendWait(-join $keys); $pace = 'fast' } else { foreach ($k in $keys) { [System.Windows.Forms.SendKeys]::SendWait($k); Start-Sleep -Milliseconds 50 }; $pace = 'at a pace' }
+      if ($round % 2 -eq 0) { [System.Windows.Forms.SendKeys]::SendWait(-join $keys); $pace = 'fast' } else { foreach ($k in $keys) { [System.Windows.Forms.SendKeys]::SendWait($k); Start-Sleep -Milliseconds (Get-Random -Minimum 20 -Maximum 150) }; $pace = 'at a pace' }
       $ms = [int](((Get-Date) - $t).TotalMilliseconds / $want.Length); Start-Sleep 3
-      $file = Get-ChildItem "$env:ANDTHEN_HOME/Library/$id" -Filter 'draft.*' | Select-Object -First 1; $got = [IO.File]::ReadAllText($file.FullName)
+      $file = Get-ChildItem "$env:ANDTHEN_HOME/Library" -Directory | Where-Object Name -notin $before | ForEach-Object { Get-ChildItem $_.FullName -Filter 'draft.*' } | Select-Object -First 1; $got = if ($file) { [IO.File]::ReadAllText($file.FullName) } else { '' }
       if ($got -ceq $want) { "    ok: $way $kind, $pace, $ms ms a key" } else {
         $lost++; $i = 0; while ($i -lt $got.Length -and $i -lt $want.Length -and $got[$i] -ceq $want[$i]) { $i++ }; $f = [Math]::Max(0, $i - 15)
         "    NOT THE SAME: $way $kind, $pace, $ms ms a key: $($want.Length) letters typed, $($got.Length) kept; typed …$($want.Substring($f, [Math]::Min(45, $want.Length - $f)))… kept …$($got.Substring($f, [Math]::Min(45, $got.Length - $f)))…".Replace("`n", '|')

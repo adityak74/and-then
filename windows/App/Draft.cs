@@ -112,21 +112,24 @@ partial class Draft : Grid {
   public static (Span Range, string Theirs, string Own)? OwnWord(string was, string now, int at, int come) {
     static bool Letter(char c) => char.IsLetterOrDigit(c) || c is '\'' or '’';
     if (at > was.Length || come > now.Length || !was.AsSpan(at).SequenceEqual(now.AsSpan(come))) return null;          // something after the caret changed too
-    int end = at; while (end > 0 && !Letter(was[end - 1])) end--;
-    int start = end; while (start > 0 && Letter(was[start - 1])) start--;
-    if (start == end || come <= start || !was.AsSpan(0, start).SequenceEqual(now.AsSpan(0, start))) return null;          // only the last word can have been swapped
+    int first = was.AsSpan(0, at).CommonPrefixLength(now.AsSpan(0, come)); if (first >= at) return null;          // only typed
+    int start = first; while (start > 0 && Letter(was[start - 1])) start--;
+    int end = first; while (end < at && Letter(was[end])) end++;
     int stop = start; while (stop < come && Letter(now[stop])) stop++;
+    if (start == end || stop <= start) return null;
     var own = was[start..end]; var theirs = now[start..stop]; var tail = now[stop..come]; var had = was[end..at];
-    if (theirs == "" || theirs == own || tail == "" || !tail.StartsWith(had, StringComparison.Ordinal) || tail.Any(Letter)) return null;
+    if (theirs == own || tail == "" || !tail.StartsWith(had, StringComparison.Ordinal)) return null;
+    if (had == "" && tail.Any(Letter) && own.StartsWith(theirs, StringComparison.Ordinal)) return null;          // one word made two
     return (new(start, theirs.Length), theirs, own);
   }
   /// The box takes keys in on its own time, and may drop one when its text or looks are changed at that moment. So nothing is touched while one types; this runs in the first short pause.
   readonly List<(Span Range, string Theirs, string Own)> swaps = [];
   Microsoft.UI.Dispatching.DispatcherQueueTimer? pause;
   static readonly string way = Environment.GetEnvironmentVariable("ANDTHEN_TRY") ?? "";
+  static readonly int rest1 = int.TryParse(way, out var w) ? w : 300;
   void Soon() {
     if (way == "now") { Paused(); return; } if (way == "never") return;
-    if (pause == null) { pause = DispatcherQueue.CreateTimer(); pause.Interval = TimeSpan.FromMilliseconds(45); pause.IsRepeating = false; pause.Tick += (_, _) => { try { Paused(); } catch (Exception e) { Log.Write("Pause", e); } }; }
+    if (pause == null) { pause = DispatcherQueue.CreateTimer(); pause.Interval = TimeSpan.FromMilliseconds(rest1); pause.IsRepeating = false; pause.Tick += (_, _) => { try { Paused(); } catch (Exception e) { Log.Write("Pause", e); } }; }
     pause.Stop(); pause.Start();
   }
   void Paused() {
