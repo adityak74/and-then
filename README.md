@@ -5,7 +5,7 @@
 <p align="center"><b>A writing app that listens, for Mac and Windows.</b><br>It never finishes your sentence. It asks what happens next, and draws what you wrote.</p>
 <p align="center">
   <a href="https://github.com/adityak74/and-then/releases/latest/download/And-Then.dmg"><b>Download for macOS</b></a>
-  &nbsp;·&nbsp; <a href="https://github.com/adityak74/and-then/releases/download/v0.1.4/And-Then-0.1.4-windows-x64-setup.exe"><b>Download for Windows</b></a>
+  &nbsp;·&nbsp; <a href="https://github.com/adityak74/and-then/releases/latest/download/And-Then-windows-x64-setup.exe"><b>Download for Windows</b></a>
   &nbsp;·&nbsp; <a href="https://adityakarnam.com/and-then/">See it in action</a>
   &nbsp;·&nbsp; <a href="#using-it">Using it</a>
   &nbsp;·&nbsp; <a href="docs/AGENTS-GUIDE.md">For agents</a>
@@ -87,7 +87,7 @@ Or by hand:
 
 It needs Windows 11, 64-bit.
 
-1. [Download the installer](https://github.com/adityak74/and-then/releases/download/v0.1.4/And-Then-0.1.4-windows-x64-setup.exe) and open it. If the browser warns that the file is uncommon, choose **Keep**.
+1. [Download the installer](https://github.com/adityak74/and-then/releases/latest/download/And-Then-windows-x64-setup.exe) and open it. If the browser warns that the file is uncommon, choose **Keep**.
 2. Windows may say it protected your PC, because the app is not signed yet. Click **More info**, then **Run anyway**. If there is no such button, Smart App Control is blocking it; please leave that on and wait for a signed version.
 3. Follow the installer. It needs no administrator, and later versions install with one click from inside the app.
 
