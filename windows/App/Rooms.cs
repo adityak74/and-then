@@ -48,17 +48,19 @@ partial class DrawerRoom : Grid {
     // The empty library looks like a place to type, so it is one. The first letter goes in with the new page, before the page can be given the next one, so none overtakes another.
     CharacterReceived += (_, e) => { if (begun || m.Pieces.Count > 0 || !m.Loaded || e.Character <= ' ' || char.IsControl(e.Character) || FocusManager.GetFocusedElement(XamlRoot) is TextBox) return; begun = true; e.Handled = true; m.Begin("story", e.Character.ToString()); if (m.Screen == Screen.Drawer) begun = false; };
   }
-  bool begun, shown;
+  bool begun, owed = true;      // the first piece has not had the keyboard yet
   public void Show() {
     if (m.Pieces.Count == 0) { scroll.Content = m.Loaded ? Empty() : null; return; }
     var y = scroll.VerticalOffset; Button? lead = null;
-    // Showing the list again takes the keyboard back only if it was here, not from a menu or button one has gone to meanwhile.
-    var here = !shown; shown = true; for (var x = scroll.XamlRoot == null ? null : FocusManager.GetFocusedElement(scroll.XamlRoot) as DependencyObject; x != null && !here; x = VisualTreeHelper.GetParent(x)) here = x == scroll;
+    // Showing the list again takes the keyboard back only if it was here, not from a menu or button one has gone to meanwhile. It goes to the piece that had it.
+    var here = owed; string? held = null; for (var x = scroll.XamlRoot == null ? null : FocusManager.GetFocusedElement(scroll.XamlRoot) as DependencyObject; x != null && x != scroll; x = VisualTreeHelper.GetParent(x)) if (x is Button b) held = AutomationProperties.GetAutomationId(b);
+    if (scroll.XamlRoot != null && FocusManager.GetFocusedElement(scroll.XamlRoot) is DependencyObject at) for (DependencyObject? x = at; x != null && !here; x = VisualTreeHelper.GetParent(x)) here = x == scroll;
     var s = new StackPanel { Spacing = 14, MaxWidth = 860, Padding = new(32, 12, 32, 48) }; var open = m.Pieces.Where(p => !p.Project.Finished).ToList();
     foreach (var p in open) { var r = Row(p, p == open[0]); lead ??= r; s.Children.Add(r); }
     if (m.Pieces.Count > open.Count) { s.Children.Add(Ui.Text("Finished", "SubtitleTextBlockStyle", true).Pad(4, 18, 0, 0)); foreach (var p in m.Pieces.Where(p => p.Project.Finished)) s.Children.Add(Row(p, false)); }
     if (m.Trashed > 0) { var t = Ui.Link("Trash", () => _ = Dialogs.Trash(w, m)).Id("trash", m.Trashed == 1 ? "Trash, 1 piece" : $"Trash, {m.Trashed} pieces"); s.Children.Add(t.Pad(0, 14, 0, 0)); }
-    scroll.Content = s; if (y > 0) scroll.ChangeView(null, y, null, true); else if (lead != null && here) lead.Loaded += (_, _) => { if (FocusManager.GetFocusedElement(XamlRoot) is not TextBox) lead.Focus(FocusState.Programmatic); };
+    if (held != null && s.Children.OfType<Button>().FirstOrDefault(q => AutomationProperties.GetAutomationId(q) == held) is { } same) lead = same;
+    scroll.Content = s; if (y > 0) scroll.ChangeView(null, y, null, true); if (lead != null && here) lead.Loaded += (_, _) => { if (FocusManager.GetFocusedElement(XamlRoot) is not TextBox) lead.Focus(FocusState.Programmatic); owed = false; };
   }
   StackPanel Empty() {
     var kinds = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Center };
