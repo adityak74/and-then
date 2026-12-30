@@ -32,6 +32,23 @@ Without a PC, push to the `windows` branch: `.github/workflows/windows.yml` does
 
 "Connect Google Drive" needs a key from Google. A build has one when `ANDTHEN_GOOGLE_CLIENT` and `ANDTHEN_GOOGLE_SECRET` are set; otherwise Settings asks for one's own.
 
+## How it is checked
+
+At every push the workflow
+
+- runs the shared Swift tests on Windows,
+- uses the built app through UI Automation and the keyboard (`drive.ps1`) and keeps pictures,
+- types some 4,000 letters, fast and at a person's pace, and compares every one with what is on disk (`typing.ps1`),
+- installs the app, updates it from a stand-in for GitHub while an agent is connected, and removes it (`try-installer.ps1`).
+
+The assistants, Google and GitHub are stand-ins there. The real ones have not been tried on Windows.
+
+`ANDTHEN_TIMES=<file>` makes the app write down how long opening and styling take.
+
+## Releasing
+
+Set `ANDTHEN_VERSION=1.2.3` for `build.ps1`. Installed copies offer a version as soon as both the installer and its `.sha256` are in the GitHub release under those names.
+
 ## Where things are
 
 | | |
@@ -50,7 +67,9 @@ Without a PC, push to the `windows` branch: `.github/workflows/windows.yml` does
 - Left out: reels, the paper grain and dither on drawings, the typewriter's roller and sounds, the ruler, the page turn, and the labels of the agent view.
 - The strip is a list that follows the passage you are in. On the Mac it is laid out beside the text.
 - Quotation marks stay as typed. The Mac makes them curly when its system setting says so.
-- The dictionary, spelling and input methods are Windows' own or And Then's; there is no system dictionary to ask.
+- Spelling is Windows' own checker, asked directly (`Speller.cs`). A word it does not know gets a red line and nothing is changed: the text box's own checking also rewrites words, such as British spellings on an American PC. Right-click a word for other spellings. Screen readers are not told about the red lines yet.
+- There is no system dictionary to ask, so Look Up Word has only And Then's own.
+- New versions: the app looks on GitHub for a release that has `And-Then-<version>-windows-x64-setup.exe` and its `.sha256`; a release for the Mac alone is passed over. "Update and Reopen" gets the installer, checks it and lets it take over (`Updates.cs`). A copy that was not put there by the installer opens the website instead, and looks only when asked.
 - Undo has the app's own history, because the text box would also undo colours.
 - The installer is not signed, so Windows SmartScreen warns about it. Signing needs a certificate.
 - Only x64 is built. It runs on ARM PCs through Windows' own emulation; that has not been tried.
@@ -58,6 +77,7 @@ Without a PC, push to the `windows` branch: `.github/workflows/windows.yml` does
 ## Tests that stay on the Mac
 
 - `ArtTests`, `ReelTests` and the picture test of `BridgeTests`: they check Core Graphics and AVFoundation code that Windows does not have.
+- `UpdaterTests`: disk images, code signatures and swapping one `.app` for another.
 - `RenderTests`: SwiftUI pictures of the Story panel.
 - `LiveTests` (two files): use real assistants, and AppKit or SwiftUI to look at the result.
 - `answersAfterHalfClose`: Windows cannot tell a client that has only finished sending from one that has left.

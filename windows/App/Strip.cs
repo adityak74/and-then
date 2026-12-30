@@ -56,7 +56,7 @@ partial class Strip : Grid {
   Grid? last; string lastFor = "";
   /// The empty frame that asks "And then?". When the piece is finished, a line is drawn all the way round it.
   Grid Last(Project p) {
-    var paper = m.Prefs.Paper; var now = $"{p.Id} {p.Finished} {p.Ended} {p.Created} {paper} {m.Dark}"; if (last != null && lastFor == now) { (last.Parent as StackPanel)?.Children.Remove(last); return last; }
+    var paper = m.Prefs.Paper; var now = $"{p.Id} {p.Finished} {p.Ended} {p.Created} {paper} {m.Dark}"; 
     var closing = p.Finished && lastFor.StartsWith($"{p.Id} False"); lastFor = now; const double H = W * 4 / 3; var round = paper switch { "onebit" => 0.0, "bluescreen" => 10, "exercisebook" => 3, _ => 6 };
     var ink = Ui.Theme("TextFillColorPrimaryBrush"); var faint = Ui.Theme("TextFillColorSecondaryBrush"); var g = new Grid { Width = W, Height = H }; TextBlock Words(string t, double size, Brush b) => new() { Text = t, FontFamily = new(Papers.Voice(paper)), FontSize = size * Papers.VoiceScale(paper), Foreground = b, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap };
     var empty = new Rectangle { RadiusX = round, RadiusY = round, Stroke = faint, StrokeThickness = 1, Opacity = p.Finished ? 0 : 0.6 }; if (paper is "exercisebook") empty.StrokeDashArray = [6, 5]; else if (paper == "onebit") empty.StrokeDashArray = [1, 3]; g.Children.Add(empty);

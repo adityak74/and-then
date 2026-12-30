@@ -22,15 +22,15 @@ function Press($e) { $e.GetCurrentPattern([System.Windows.Automation.InvokePatte
 ('0' * 64) | Set-Content -NoNewline "$new.sha256"
 $web = Start-Process python -ArgumentList "`"$PSScriptRoot\fake-releases.py`"", 8766, "`"$($new.DirectoryName)`"", '9.9.9' -PassThru -WindowStyle Hidden; $env:ANDTHEN_RELEASES = 'http://127.0.0.1:8766/releases'
 $agent = [Diagnostics.Process]::Start([Diagnostics.ProcessStartInfo]@{ FileName = "$app\andthen-mcp.exe"; RedirectStandardInput = $true; RedirectStandardOutput = $true; UseShellExecute = $false }); Start-Sleep 1; Check (-not $agent.HasExited) 'an agent is connected meanwhile'
-Start-Process "$app\AndThen.exe"; (Await 'draft' -Id).SetFocus(); [System.Windows.Forms.SendKeys]::SendWait('^{END} More words.')
+Start-Process "$app\AndThen.exe"; Press (Await 'start' -Id); Start-Sleep 1; (Await 'draft' -Id).SetFocus(); [System.Windows.Forms.SendKeys]::SendWait('The kettle was still warm.')
 Await 'And Then 9.9.9 is ready.' | Out-Null; Picture '50-update-ready'; Check ($true) 'it offers the newest version that has a Windows installer, not the newer one for the Mac alone'
 $old = (Running).Id; Press (Await 'Update and Reopen'); Await 'The download does not match its checksum, so it was not installed. Try again later.' | Out-Null; Check ((Running).Id -eq $old) 'a download that does not fit its checksum is not installed'
 $sum | Set-Content -NoNewline "$new.sha256"; Press (Await 'Try Again')
 for ($n = 0; $n -lt 600 -and -not ((Running) -and (Running).Id -ne $old); $n++) { Start-Sleep -Milliseconds 200 }; Check ((Running) -and (Running).Id -ne $old) 'it closed, and the new one opened by itself'
 Check ((Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' | Where-Object DisplayName -like 'And Then*').DisplayVersion -eq '9.9.9') 'the new version is installed'
-Await 'draft' -Id | Out-Null; Start-Sleep 1; Picture '51-updated'; Check ((Get-ChildItem -Recurse "$home2/Library" -Filter draft.md | ForEach-Object { [IO.File]::ReadAllText($_.FullName) }) -join '|' -eq 'Hello. More words.') 'the words are all there'
+Await 'draft' -Id | Out-Null; Start-Sleep 1; Picture '51-updated'; Check ((Get-ChildItem -Recurse "$home2/Library" -Filter draft.md | ForEach-Object { [IO.File]::ReadAllText($_.FullName) } | Sort-Object) -join '|' -ceq 'Hello.|The kettle was still warm.') 'the words are all there'
 Check (-not (Test-Path "$home2/errors.log")) 'nothing went wrong on the way'
 $run = Running; $run | Stop-Process; $run.WaitForExit(); Stop-Process $web; if (-not $agent.HasExited) { $agent.Kill() }; $env:ANDTHEN_RELEASES = $null
 
 $p = Start-Process "$app\unins000.exe" '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -PassThru -Wait; Start-Sleep 3
-Check (-not (Test-Path "$app\AndThen.exe")) 'removed'; Check ((Get-ChildItem -Recurse $home2 -Filter draft.md).Count -eq 1) 'the writing is still there'
+Check (-not (Test-Path "$app\AndThen.exe")) 'removed'; Check ((Get-ChildItem -Recurse $home2 -Filter draft.md).Count -eq 2) 'the writing is still there'

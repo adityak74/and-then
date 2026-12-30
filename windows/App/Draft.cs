@@ -339,7 +339,7 @@ partial class Draft : Grid {
       // The last letter on the same line, by halves.
       int lo = at, hi = end; while (lo < hi) { var mid = (lo + hi + 1) / 2; if (Where(new(mid, 0)) is { } q && Math.Abs(q.Y - a.Y) < 2) lo = mid; else hi = mid - 1; }
       var stop = lo; while (stop > at && char.IsWhiteSpace(Text[stop - 1])) stop--;
-      if (stop > at && Where(new(at, stop - at)) is { } w && w.Width > 1) { var l = make(w.Width); ruled.Add((l, w.X, a.Y + Scroll + Spec.Line * 0.80 + 3)); pencil.Children.Add(l); }
+      if (stop > at && Where(new(stop, 0)) is { } z && z.X - a.X > 1) { var l = make(z.X - a.X); ruled.Add((l, a.X, a.Y + Scroll + Spec.Line * 0.80 + 3)); pencil.Children.Add(l); }
       at = Math.Max(lo, at) + 1;
     }
   }

@@ -147,7 +147,7 @@ Step 'By keyboard alone' {
 }
 Step 'The end, and not yet' {
   function Piece { Get-ChildItem "$library/Library" -Directory | Where-Object { (Test-Path "$($_.FullName)/draft.md") -and [IO.File]::ReadAllText("$($_.FullName)/draft.md").Contains('Mara set out two cups') } | ForEach-Object { Get-Content -Raw "$($_.FullName)/project.json" | ConvertFrom-Json } | Select-Object -First 1 }
-  $id = (Piece).id; $env:ANDTHEN_AGENT = 'Scout'; & "$App/andthen-mcp.exe" call open_project "{`"id`":`"$id`"}" | Out-Null; Start-Sleep 2; Keys '^+1'; Start-Sleep 1; Find 'lens.pov' | Out-Null; $was = (Drafts) -join '|'; $notes = (Get-ChildItem -Recurse "$library/Library/$id" -Filter 'notes.json' | Get-FileHash).Hash
+  $id = (Piece).id; $env:ANDTHEN_AGENT = 'Scout'; Start-Sleep 6; & "$App/andthen-mcp.exe" call open_project "{`"id`":`"$id`"}" | Out-Null; Start-Sleep 2; Keys '^+1'; Start-Sleep 1; Find 'lens.pov' | Out-Null; $was = (Drafts) -join '|'; $notes = (Get-ChildItem -Recurse "$library/Library/$id" -Filter 'notes.json' | Get-FileHash).Hash
   function Mark([string]$what) { Press 'more'; Press (Find $what -Name); Start-Sleep 3 }
   Mark 'Mark as Finished'; Find 'end.reopen' | Out-Null; Shot '40-the-end'; $j = Piece; Check ($j.finished -and $null -ne $j.ended) 'the piece is finished, with its day'; Check (-not (Try-Find 'lens.pov')) 'the lens bar is gone'; Check (-not (Try-Find 'end.title')) 'a piece with a name is not asked for one'
   Check (@(Windows | ForEach-Object { $_.FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition) } | Where-Object { $_.Current.AutomationId -like 'note.*' }).Count -eq 0) 'the margin is clear'
