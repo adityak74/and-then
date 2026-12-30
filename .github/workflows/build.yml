@@ -49,18 +49,49 @@ jobs:
             dist/And-Then.dmg.sha256
           if-no-files-found: error
 
+  # Pushes and pull requests have windows.yml run by itself. By hand, this is the whole of a release without publishing it.
+  windows:
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    uses: ./.github/workflows/windows.yml
+    secrets:
+      ANDTHEN_GOOGLE_CLIENT: ${{ secrets.ANDTHEN_GOOGLE_CLIENT }}
+      ANDTHEN_GOOGLE_SECRET: ${{ secrets.ANDTHEN_GOOGLE_SECRET }}
+
+  # Checks what would be published. Both systems or neither.
+  pack:
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    needs: [test, dmg, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with: { name: And-Then, path: release }
+      - uses: actions/download-artifact@v8
+        with: { name: windows-installer, path: release }
+      - name: Check the files and their names
+        working-directory: release
+        run: |
+          sha256sum -c And-Then.dmg.sha256
+          setup=$(ls And-Then-*-windows-x64-setup.exe)
+          sha256sum -c "$setup.sha256"
+          # Installed copies look for exactly this name.
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then test "$setup" = "And-Then-${GITHUB_REF_NAME#v}-windows-x64-setup.exe"; fi
+          # The same file under a name that stays, so that a link to the latest release keeps working.
+          cp "$setup" And-Then-windows-x64-setup.exe
+          ls -l
+      - uses: actions/upload-artifact@v7
+        with: { name: release, path: release, if-no-files-found: error, compression-level: 0 }
+
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [test, dmg]
+    needs: pack
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/download-artifact@v8
         with:
-          name: And-Then
-      - run: sha256sum -c And-Then.dmg.sha256
+          name: release
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" And-Then.dmg And-Then.dmg.sha256 --repo "$GITHUB_REPOSITORY" --title "And Then ${GITHUB_REF_NAME#v}" --generate-notes --verify-tag
+        run: gh release create "$GITHUB_REF_NAME" And-Then* --repo "$GITHUB_REPOSITORY" --title "And Then ${GITHUB_REF_NAME#v}" --generate-notes --verify-tag

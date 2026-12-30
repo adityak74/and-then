@@ -1,6 +1,6 @@
 # And Then for Windows
 
-A native Windows 11 app, in the same repository as the Mac one. It is new: it is built, tested and used by a script on a build machine at every push, but **nobody has yet written with it on a PC of their own**.
+A native Windows 11 app, in the same repository as the Mac one. It is newer than the Mac one, and has had little use on real PCs. A script builds, tests and uses it on a build machine whenever its code changes.
 
 ## How it is made
 
@@ -28,13 +28,13 @@ On Windows 11 with [Swift](https://www.swift.org/install/windows/) 6.4 and the [
 ./windows/scripts/drive.ps1                 # uses the app by itself and takes pictures; leave the mouse alone
 ```
 
-Without a PC, push to the `windows` branch: `.github/workflows/windows.yml` does all of it and keeps the installer and the pictures as artifacts. On a Mac, `ANDTHEN_WINDOWS_CORE=1 swift build --target ATWindows` checks `windows/Core`.
+Without a PC, open a pull request: `.github/workflows/windows.yml` does all of it and keeps the installer and the pictures as artifacts. On a Mac, `ANDTHEN_WINDOWS_CORE=1 swift build --target ATWindows` checks `windows/Core`.
 
 "Connect Google Drive" needs a key from Google. A build has one when `ANDTHEN_GOOGLE_CLIENT` and `ANDTHEN_GOOGLE_SECRET` are set; otherwise Settings asks for one's own.
 
 ## How it is checked
 
-At every push the workflow
+At every change to this code the workflow
 
 - runs the shared Swift tests on Windows,
 - uses the built app through UI Automation and the keyboard (`drive.ps1`) and keeps pictures,
@@ -47,7 +47,7 @@ The assistants, Google and GitHub are stand-ins there. The real ones have not be
 
 ## Releasing
 
-Set `ANDTHEN_VERSION=1.2.3` for `build.ps1`. Installed copies offer a version as soon as both the installer and its `.sha256` are in the GitHub release under those names.
+Push a tag such as `v1.2.3`. `build.yml` builds both apps with that version and publishes them together. Running it by hand does the same without publishing. Installed copies offer a version as soon as both the installer and its `.sha256` are in the GitHub release under those names.
 
 ## Where things are
 

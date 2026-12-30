@@ -1,10 +1,17 @@
 name: Windows
-# Builds, tests and packs the Windows app. Its installer is unsigned and kept as an artifact; nothing is published.
+# Builds, tests and packs the Windows app. The installer is unsigned and kept as an artifact.
+# For a version tag, build.yml calls this and publishes the installer beside the Mac app.
 on:
   push:
-    branches: [windows]
+    branches: [main]
+    paths: ["windows/**", "Sources/**", "Tests/**", "Resources/**", "Package.swift", ".github/workflows/windows.yml"]
+  pull_request:
     paths: ["windows/**", "Sources/**", "Tests/**", "Resources/**", "Package.swift", ".github/workflows/windows.yml"]
   workflow_dispatch:
+  workflow_call:
+    secrets:
+      ANDTHEN_GOOGLE_CLIENT: { required: false }
+      ANDTHEN_GOOGLE_SECRET: { required: false }
 permissions:
   contents: read
 concurrency:
@@ -35,6 +42,9 @@ jobs:
           path: .build
           key: swift-${{ env.SWIFT }}-${{ hashFiles('Package.swift', 'Sources/**', 'windows/Core/**', 'windows/CWin/**') }}
           restore-keys: swift-${{ env.SWIFT }}-
+      - name: Version from the tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: "'ANDTHEN_VERSION=' + $env:GITHUB_REF_NAME.Substring(1) >> $env:GITHUB_ENV"
       - name: Install Swift
         run: ./windows/scripts/install-swift.ps1 -Version $env:SWIFT
       - name: Build the core

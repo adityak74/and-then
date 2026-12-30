@@ -135,7 +135,7 @@ This is an early version. It is good enough to write in, and these parts are not
 
 ## Build it yourself
 
-This is for the Mac app. The Windows app is on the [`windows` branch](https://github.com/adityak74/and-then/tree/windows), with [its own steps](https://github.com/adityak74/and-then/blob/windows/windows/README.md).
+This is for the Mac app. The Windows app is in the `windows` folder, with [its own steps](windows/README.md).
 
 You need the Xcode Command Line Tools with a macOS 26 SDK. There are no other dependencies.
 
@@ -154,9 +154,10 @@ scripts/dmg.sh       # dist/And-Then.dmg
 | `Sources/ATStore` | Files, snapshots, sync |
 | `Sources/ATStudio` | Lenses, panels, films |
 | `Sources/ATBridge`, `Sources/andthen-mcp` | The agent socket, MCP server and command line tool |
+| `windows` | The Windows app: C# and WinUI 3 over the same Swift core |
 | `fonts` | The typeface, built from source |
 
-The thinking behind it is in [docs/DESIGN.md](docs/DESIGN.md). To release a version, push a tag such as `v0.1.0`; GitHub builds the DMG and publishes it.
+The thinking behind it is in [docs/DESIGN.md](docs/DESIGN.md). To release a version, push a tag such as `v0.1.0`; GitHub builds and tests both apps and publishes them together, or neither if one fails.
 
 ## Credits
 
