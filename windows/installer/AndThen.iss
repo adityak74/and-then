@@ -66,19 +66,29 @@ function InitializeUninstall: Boolean;
 begin
   Result := Closed;
 end;
-{ A program that is running cannot be replaced, but it can be given another name. It goes on with the old files, and the next installation clears them away. }
+{ A program that is running cannot be replaced, but it can be given another name. So all the old files step aside first, and come back if one of them cannot.
+  What nobody uses is deleted right after; the rest goes at the next installation. }
 function PrepareToInstall(var NeedsRestart: Boolean): String;
-var F: TFindRec; Folder, Mark: String;
+var F: TFindRec; Folder, Mark: String; Moved: TStringList; I: Integer;
 begin
   Folder := ExpandConstant('{app}\');
   Mark := 'old-' + GetDateTimeString('yyyymmddhhnnss', #0, #0) + '-';
-  if FindFirst(Folder + '*', F) then try
-    repeat
-      if (F.Attributes and FILE_ATTRIBUTE_DIRECTORY = 0) and (Pos('unins', F.Name) <> 1) and not DeleteFile(Folder + F.Name) and (Pos('old-', F.Name) <> 1) then
-        if not RenameFile(Folder + F.Name, Folder + Mark + F.Name) then Result := F.Name + ' is in use. Close the program that uses it, then try again.';
-    until not FindNext(F);
+  Moved := TStringList.Create;
+  try
+    if FindFirst(Folder + '*', F) then try
+      repeat
+        if (F.Attributes and FILE_ATTRIBUTE_DIRECTORY = 0) and (Pos('unins', F.Name) <> 1) and (Pos('old-', F.Name) <> 1) then Moved.Add(F.Name);
+      until not FindNext(F);
+    finally
+      FindClose(F);
+    end;
+    for I := 0 to Moved.Count - 1 do
+      if (Result = '') and not RenameFile(Folder + Moved[I], Folder + Mark + Moved[I]) then Result := Moved[I] + ' is in use. Close the program that uses it, then try again.';
+    if Result <> '' then
+      for I := 0 to Moved.Count - 1 do
+        if not FileExists(Folder + Moved[I]) then RenameFile(Folder + Mark + Moved[I], Folder + Moved[I]);
   finally
-    FindClose(F);
+    Moved.Free;
   end;
 end;
 function InitializeSetup: Boolean;
