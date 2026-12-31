@@ -36,7 +36,7 @@ if ($Voice) {
   Copy-Item "$v/target/x86_64-pc-windows-msvc/release/andthen-hear.exe" $v
   # The same fixed revision and sums as in scripts/voice.sh.
   $script = Get-Content -Raw scripts/voice.sh; $from = [regex]::Match($script, '(?m)^from=(\S+)').Groups[1].Value
-  foreach ($m in [regex]::Matches($script, '(?m)^get (\S+) ([0-9a-f]{64})$')) {
+  foreach ($m in [regex]::Matches($script, '(?m)^get (\S+) ([0-9a-f]{64})\r?$')) {
     $to = "$v/Voice/$($m.Groups[1].Value)"; $sum = $m.Groups[2].Value
     if ((Test-Path $to) -and (Get-FileHash $to).Hash -eq $sum) { continue }
     Invoke-WebRequest "$from/$($m.Groups[1].Value).gz" -OutFile "$to.gz" -MaximumRetryCount 3 -RetryIntervalSec 5
