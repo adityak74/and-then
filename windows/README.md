@@ -67,6 +67,7 @@ Push a tag such as `v1.2.3`. `build.yml` builds both apps with that version and 
 - Left out: reels, the paper grain and dither on drawings, the typewriter's roller and sounds, the ruler, the page turn, and the labels of the agent view.
 - The strip is a list that follows the passage you are in. On the Mac it is laid out beside the text.
 - A voice note is recorded through the wave functions (`Recorder.cs`) at 48 kHz, because Windows can only write that or 44.1 kHz as AAC. The words come from the same `andthen-hear` as on the Mac. `ANDTHEN_FAKE_MICROPHONE` names a sound file to hear instead of the microphone, for tests.
+- Never call `GetRange` for each use. `Draft.cs` keeps a few text ranges and moves them (`Grip`, `Peek`, `Caret`): .NET lets go of used ones on another thread, and the text box can crash over it.
 - Quotation marks stay as typed. The Mac makes them curly when its system setting says so.
 - Spelling is Windows' own checker, asked directly (`Speller.cs`). A word it does not know gets a red line and nothing is changed: the text box's own checking also rewrites words, such as British spellings on an American PC. Right-click a word for other spellings. Screen readers are not told about the red lines yet.
 - There is no system dictionary to ask, so Look Up Word has only And Then's own.

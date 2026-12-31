@@ -55,7 +55,7 @@ partial class Draft : Grid {
     Box.Resources["TextControlBorderThemeThickness"] = new Thickness(0); Box.Resources["TextControlBorderThemeThicknessFocused"] = new Thickness(0);
     Box.Document.UndoLimit = 0;                       // its own history would also remember every change of colour; see Undo below
     Box.TextChanged += (_, _) => Heard();
-    Box.SelectionChanged += (_, _) => { if (quiet) return; var s = Selection; if (Box.Document.GetRange(0, int.MaxValue).EndPosition is var n && (n == Text.Length || n == Text.Length + 1)) before = s;      // else the box is ahead of what was heard, and this caret belongs to the next change
+    Box.SelectionChanged += (_, _) => { if (quiet) return; var s = Selection; if (Peek(0, int.MaxValue).EndPosition is var n && (n == Text.Length || n == Text.Length + 1)) before = s;      // else the box is ahead of what was heard, and this caret belongs to the next change
       Selected?.Invoke(); };
     Box.TextCompositionStarted += (_, _) => composing = true;
     Box.TextCompositionEnded += (_, _) => { composing = false; Heard(); Soon(); };
@@ -100,7 +100,7 @@ partial class Draft : Grid {
     if (now == was) return;
     int a = was.AsSpan().CommonPrefixLength(now), z = 0, room = Math.Min(was.Length, now.Length) - a;
     // Typing the same letter twice looks the same in either place; the caret says which it was.
-    var caret = Box.Document.Selection.StartPosition; if (now.Length > was.Length && a > caret - (now.Length - was.Length) && caret - (now.Length - was.Length) >= 0) { a = caret - (now.Length - was.Length); room = Math.Min(was.Length, now.Length) - a; }
+    var caret = Caret.StartPosition; if (now.Length > was.Length && a > caret - (now.Length - was.Length) && caret - (now.Length - was.Length) >= 0) { a = caret - (now.Length - was.Length); room = Math.Min(was.Length, now.Length) - a; }
     while (z < room && was[^(z + 1)] == now[^(z + 1)]) z++;
     var gone = was[a..(was.Length - z)]; var come = now[a..(now.Length - z)];
     Text = now;
@@ -153,7 +153,7 @@ partial class Draft : Grid {
   }
   void Put(int at, string gone, string come) {
     quiet = true;
-    Box.Document.GetRange(at, at + gone.Length).SetText(TextSetOptions.None, come.Replace('\n', '\r'));
+    Grip(at, at + gone.Length).SetText(TextSetOptions.None, come.Replace('\n', '\r'));
     Text = string.Concat(Text.AsSpan(0, at), come, Text.AsSpan(at + gone.Length)); quiet = false;
     After(at, gone, come);
   }
@@ -236,9 +236,9 @@ partial class Draft : Grid {
   }, true);
   /// Ordinary writing, before anything of its own.
   void Plain(Span r) {
-    var whole = Box.Document.GetRange(r.At, r.End + (r.End == Text.Length ? 1 : 0)); var c = whole.CharacterFormat;
+    Grip(r.At, r.End + (r.End == Text.Length ? 1 : 0)); var c = gripLetters!;
     c.Name = Family; c.Size = Points(Spec.Size); c.Bold = FormatEffect.Off; c.Italic = FormatEffect.Off; c.ForegroundColor = Paint(Role.Ink); c.Underline = UnderlineType.None; c.BackgroundColor = Microsoft.UI.Colors.Transparent;
-    var p = whole.ParagraphFormat;
+    var p = gripParagraph!;
     p.SetLineSpacing(LineSpacingRule.Exactly, Points(Spec.Line)); p.SetIndents(0, 0, 0); p.Alignment = ParagraphAlignment.Left; p.RightToLeft = FormatEffect.Off; p.SpaceBefore = 0; p.SpaceAfter = 0;
     var end = Math.Min(r.End + 1, faces.Count); for (var i = r.At; i < end; i++) { faces[i] = 0; shapes[i] = 0; }
   }
@@ -249,7 +249,7 @@ partial class Draft : Grid {
   void Unknown() { faces = [.. Enumerable.Repeat(-1, Text.Length + 1)]; shapes = [.. faces]; }
   /// How some letters look in the box: one of the looks known here, or -1. Only reads.
   int Seen(int at, int n) {
-    var c = Box.Document.GetRange(at, at + n).CharacterFormat; var bold = c.Bold; var italic = c.Italic; var size = c.Size; var color = c.ForegroundColor; var code = c.Name == "Consolas" && Family != "Consolas";      // the box has names of its own for fonts that come with the app
+    Peek(at, at + n); var c = lookLetters!; var bold = c.Bold; var italic = c.Italic; var size = c.Size; var color = c.ForegroundColor; var code = c.Name == "Consolas" && Family != "Consolas";      // the box has names of its own for fonts that come with the app
     for (var i = 0; i < allFaces.Count; i++) { var w = allFaces[i]; if (bold == (w.Bold ? FormatEffect.On : FormatEffect.Off) && italic == (w.Italic ? FormatEffect.On : FormatEffect.Off) && Math.Abs(size - Points(w.Size == 0 ? Spec.Size : w.Size)) < 0.3 && color == Paint(w.Role) && code == (w.Code && Family != "Consolas")) return i; }
     return -1;
   }
@@ -272,7 +272,7 @@ partial class Draft : Grid {
       foreach (var q in all) {
         var end = q.End == Text.Length && (q.Length == 0 || Text[^1] != '\n') ? q.End + 1 : q.End; var shape = Of(allShapes, new(q.Align, q.Left, q.Right, q.Rtl, q.At == 0)); var different = false; for (var i = q.At; i < end && !different; i++) different = shapes[i] != shape;
         if (different) {
-          Touch(); var f = d.GetRange(q.At, end).ParagraphFormat; f.RightToLeft = q.Rtl ? FormatEffect.On : FormatEffect.Off; f.SetIndents(0, Points(q.Left), Points(q.Right)); f.SpaceBefore = q.At == 0 ? Points(Spec.Top) : 0;
+          Touch(); Grip(q.At, end); var f = gripParagraph!; f.RightToLeft = q.Rtl ? FormatEffect.On : FormatEffect.Off; f.SetIndents(0, Points(q.Left), Points(q.Right)); f.SpaceBefore = q.At == 0 ? Points(Spec.Top) : 0;
           f.Alignment = q.Align switch { Side.Center => ParagraphAlignment.Center, Side.Right => q.Rtl ? ParagraphAlignment.Left : ParagraphAlignment.Right, _ => ParagraphAlignment.Left }; for (var i = q.At; i < end; i++) shapes[i] = shape;
         }
         var want = new Face[end - q.At]; Array.Fill(want, allFaces[0]);
@@ -281,9 +281,9 @@ partial class Draft : Grid {
         for (var i = 0; i < want.Length;) {
           var face = Of(allFaces, want[i]); if (faces[q.At + i] == face) { i++; continue; }
           var j = i + 1; while (j < want.Length && want[j] == want[i] && faces[q.At + j] != face) j++;
-          Touch(); Wear(d.GetRange(q.At + i, q.At + j).CharacterFormat, want[i]);
+          Touch(); Grip(q.At + i, q.At + j); Wear(gripLetters!, want[i]);
           // The caret has a look of its own, which the next letter takes; it does not follow by itself.
-          if (d.Selection is { } at && at.StartPosition == at.EndPosition && at.StartPosition > q.At + i && at.StartPosition <= q.At + j) Wear(at.CharacterFormat, want[i]);
+          if (Caret is { } at && at.StartPosition == at.EndPosition && at.StartPosition > q.At + i && at.StartPosition <= q.At + j) Wear(caretLetters!, want[i]);
           for (; i < j; i++) faces[q.At + i] = face;
         }
       }
@@ -306,7 +306,7 @@ partial class Draft : Grid {
       if (!found.SequenceEqual(wrong)) { wrong = found; Ruled(); }
     } catch (Exception e) { Log.Write("Spelling", e); }
   }
-  int At(Point p) { try { return Math.Clamp(Box.Document.GetRangeFromPoint(p, PointOptions.ClientCoordinates).StartPosition, 0, Text.Length); } catch { return Selection.At; } }
+  int At(Point p) { try { return Math.Clamp(Under(p), 0, Text.Length); } catch { return Selection.At; } }
   /// What the menu offers for the word one has clicked on.
   List<(string Label, Action Run)> Spellings() {
     var s = Selection; if (wrong.FirstOrDefault(x => x.At <= s.At && s.End <= x.End) is not { Length: > 0 } r) return []; var word = Text.Substring(r.At, r.Length); var language = Speller.Language;
@@ -355,24 +355,34 @@ partial class Draft : Grid {
   void Follow() { foreach (var (l, x, y) in ruled) { Canvas.SetLeft(l, x); Canvas.SetTop(l, y - Scroll); } }
   void Draw(Mark m, bool on) {
     if (!m.Highlight || m.Range.End > Text.Length) return;
-    var r = on ? m.Range : Styler.Paragraphs(Text, m.Range); var c = Box.Document.GetRange(r.At, r.End).CharacterFormat;      // letters typed at its edge took the colour along
+    var r = on ? m.Range : Styler.Paragraphs(Text, m.Range); Grip(r.At, r.End); var c = gripLetters!;      // letters typed at its edge took the colour along
     c.BackgroundColor = on ? Colors.Page.Mix(m.Color, 0.25).Color : Microsoft.UI.Colors.Transparent;
   }
 
   // MARK: Places
 
-  public Span Selection { get { var s = Box.Document.Selection; int a = Math.Min(s.StartPosition, Text.Length), b = Math.Min(s.EndPosition, Text.Length); return new(a, b - a); } }
-  public void Select(Span r) { Box.Document.Selection.SetRange(r.At, r.End); before = r; }
+  // The box keeps a list of every range handed out and walks it at each change. .NET lets go of a used range on another thread, at any moment,
+  // and Windows ends the app when that happens during such a walk. So there are only these few, kept as long as the box, and moved to where they are needed.
+  ITextRange? grip, look; ITextSelection? caret; ITextCharacterFormat? gripLetters, lookLetters, caretLetters; ITextParagraphFormat? gripParagraph;
+  /// For changing: some words, whose looks are then in gripLetters and gripParagraph.
+  ITextRange Grip(int a, int b) { if (grip == null) { grip = Box.Document.GetRange(0, 0); gripLetters = grip.CharacterFormat; gripParagraph = grip.ParagraphFormat; } grip.SetRange(a, b); return grip; }
+  /// For reading only, so that it never takes away what is being changed.
+  ITextRange Peek(int a, int b) { if (look == null) { look = Box.Document.GetRange(0, 0); lookLetters = look.CharacterFormat; } look.SetRange(a, b); return look; }
+  int Under(Point p) { var l = Peek(0, 0); l.SetPoint(p, PointOptions.ClientCoordinates, false); return l.StartPosition; }
+  ITextSelection Caret { get { if (caret == null) { caret = Box.Document.Selection; caretLetters = caret.CharacterFormat; } return caret; } }
+
+  public Span Selection { get { var s = Caret; int a = Math.Min(s.StartPosition, Text.Length), b = Math.Min(s.EndPosition, Text.Length); return new(a, b - a); } }
+  public void Select(Span r) { Caret.SetRange(r.At, r.End); before = r; }
   /// The box around some words, in this view. Null when they cannot be seen. The text box counts from its own words, inside the room left at the sides.
   public Rect? Where(Span r) {
-    try { Box.Document.GetRange(r.At, Math.Max(r.End, r.At)).GetRect(PointOptions.ClientCoordinates, out var q, out _); return Double(q) ? new Rect(q.X + Left, q.Y, q.Width, q.Height) : null; } catch { return null; }
+    try { Peek(r.At, Math.Max(r.End, r.At)).GetRect(PointOptions.ClientCoordinates, out var q, out _); return Double(q) ? new Rect(q.X + Left, q.Y, q.Width, q.Height) : null; } catch { return null; }
     static bool Double(Rect q) => !double.IsNaN(q.X) && !double.IsInfinity(q.Y);
   }
   /// Where the line at a place begins. The box of the very first line starts at the top of the sheet, with the room above the words in it.
   public double? LineTop(int at) => Where(new(at, 0)) is not { } r ? null : r.Y + Scroll < Spec.Top / 2 ? r.Y + Spec.Top : r.Y;
   public double Scroll => scroller?.VerticalOffset ?? 0;
   public void ScrollTo(double y) => scroller?.ChangeView(null, y, null, true);
-  public void Show(int at) { try { Box.Document.GetRange(at, at).ScrollIntoView(PointOptions.None); } catch { } }
+  public void Show(int at) { try { Peek(at, at).ScrollIntoView(PointOptions.None); } catch { } }
   public void Center(int at, bool still = false) {
     if (scroller == null || Where(new(at, 0)) is not { } r) { Show(at); return; }
     var y = scroller.VerticalOffset + r.Y - ActualHeight * 0.45;
