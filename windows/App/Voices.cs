@@ -109,7 +109,7 @@ partial class Stickies : Canvas {
   /// Each at its own line, or just under the one before when they would cover each other.
   public void Place() {
     Opacity = m.Typing ? 0.45 : 1; double free = double.NegativeInfinity, left = m.Draft.Left + m.Draft.Column + (Wide ? Math.Max(8, Free + 26 - 12 - Math.Min(176, Free)) : Math.Max(4, (Free + 26 - 30) / 2));
-    var spots = new List<(VoicePaper View, double Y)>(); foreach (var x in all) { if (m.Voices.FirstOrDefault(v => v.Id == x.Id) is { } v && m.Draft.Where(new(m.PlaceOf(v), 0)) is { } r) spots.Add((x, r.Y - 4)); else x.Visibility = Visibility.Collapsed; }
+    var spots = new List<(VoicePaper View, double Y)>(); foreach (var x in all) { if (m.Voices.FirstOrDefault(v => v.Id == x.Id) is { } v && m.Draft.LineTop(m.PlaceOf(v)) is { } y) spots.Add((x, y - 4)); else x.Visibility = Visibility.Collapsed; }
     foreach (var (x, at) in spots.OrderBy(s => s.Y)) {
       x.Visibility = Visibility.Visible; x.Measure(new(x.Width, double.PositiveInfinity)); var h = x.DesiredSize.Height; var y = Math.Max(at, free); free = y + h + 8; SetLeft(x, left); SetTop(x, y); if (y > ActualHeight || y + h < 0) x.Visibility = Visibility.Collapsed;
     }

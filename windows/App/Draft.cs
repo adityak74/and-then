@@ -368,6 +368,8 @@ partial class Draft : Grid {
     try { Box.Document.GetRange(r.At, Math.Max(r.End, r.At)).GetRect(PointOptions.ClientCoordinates, out var q, out _); return Double(q) ? new Rect(q.X + Left, q.Y, q.Width, q.Height) : null; } catch { return null; }
     static bool Double(Rect q) => !double.IsNaN(q.X) && !double.IsInfinity(q.Y);
   }
+  /// Where the line at a place begins. The box of the very first line starts at the top of the sheet, with the room above the words in it.
+  public double? LineTop(int at) => Where(new(at, 0)) is not { } r ? null : r.Y + Scroll < Spec.Top / 2 ? r.Y + Spec.Top : r.Y;
   public double Scroll => scroller?.VerticalOffset ?? 0;
   public void ScrollTo(double y) => scroller?.ChangeView(null, y, null, true);
   public void Show(int at) { try { Box.Document.GetRange(at, at).ScrollIntoView(PointOptions.None); } catch { } }

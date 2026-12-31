@@ -116,18 +116,18 @@ Step 'An agent' {
   Shot '18-agent-notes'
 }
 function Voices-In([string]$folder) { $f = "$folder/voice.json"; if (Test-Path $f) { try { @(Get-Content -Raw $f | ConvertFrom-Json) } catch { } } }
-function Until([scriptblock]$test, [string]$what, [int]$seconds = 40) { for ($n = 0; $n -lt $seconds * 4; $n++) { if (& $test) { "    ok: $what"; return }; Start-Sleep -Milliseconds 250 }; throw "Not after $seconds s: $what" }
+function Until([scriptblock]$test, [string]$what, [int]$seconds = 40) { for ($tick = 0; $tick -lt $seconds * 4; $tick++) { if (& $test) { "    ok: $what"; return }; Start-Sleep -Milliseconds 250 }; throw "Not after $seconds s: $what" }
 Step 'A voice note' {
   Focus-Draft; Keys '^{HOME}{DOWN}{DOWN}'; $was = @(Drafts)[0]; $script:here = (Get-ChildItem -Recurse -File "$library/Library" -Filter 'draft.md' | Where-Object { [IO.File]::ReadAllText($_.FullName) -ceq $was } | Select-Object -First 1).DirectoryName
   Keys '^+r'; Find 'voice.done' | Out-Null; Start-Sleep 6; Shot '47-speaking'; Keys '^+r'; Gone 'voice.done'; Shot '48-writing-it-down'
   Until { (Voices-In $here).text } 'the words were written down'; $n = (Voices-In $here)[0]; "    heard: $($n.text)"; Check ($n.text -match 'kettle' -and $n.text -match 'brother') 'and they are the right ones'
   Until { (Voices-In $here).tags } 'the assistant tagged it'; Check (((Voices-In $here)[0].tags -join ',') -ceq 'kettle,plot') 'with tidy tags'; Check ((Voices-In $here)[0].quote.StartsWith('The kettle had been on')) 'it stands beside its line'
   Until { (Test-Path "$here/voice/$($n.id).m4a") -and -not (Test-Path "$here/voice/$($n.id).wav") } 'the recording is kept as a small file'; "    $((Get-Item "$here/voice/$($n.id).m4a").Length) bytes for $([math]::Round($n.seconds, 1)) s"
-  Check (@(Drafts)[0] -ceq $was) 'the draft is as it was'; Shot '49-sticky'
+  Check (@(Drafts)[0] -ceq $was) 'the draft is as it was'; Press 'side'; Find "voice.play.$($n.id)" | Out-Null; Start-Sleep 1; Shot '49-sticky'; Press 'side'
   Press "voice.$($n.id)"; $t = Find 'voice.text'; Shot '50-voice-open'; $t.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('The kettle is her brother''s.'); (Find 'voice.tags').GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('kettle, Brother'); Press 'voice.insert'; Start-Sleep 1
   $v = (Voices-In $here)[0]; Check ($v.text -ceq 'The kettle is her brother''s.' -and ($v.tags -join ',') -ceq 'kettle,brother') 'the writer can put it right'; Check (@(Drafts)[0].Contains("noticed.`n`nThe kettle is her brother's.`n")) 'and put it in the draft'; Focus-Draft; Keys '^z'; Start-Sleep 1; Check (@(Drafts)[0] -ceq $was) 'one undo takes it back'
   Keys '^+3'; Find 'voice.list' | Out-Null; Press 'voice.tag.brother'; Shot '51-voice-list'; Press 'voice.tag.brother'
-  Press "voice.play.$($n.id)"; Start-Sleep 1; Shot '52-playing'; Start-Sleep 2; "    after Play: $((Find "voice.play.$($n.id)").Current.Name)"
+  Press "voice.play.list.$($n.id)"; Start-Sleep 1; Shot '52-playing'; Start-Sleep 2; "    after Play: $((Find "voice.play.list.$($n.id)").Current.Name)"
   $env:ANDTHEN_AGENT = 'Scout'; $s = & "$App/andthen-mcp.exe" call list_voice_notes '{}' | Out-String; Check ($s -match 'her brother') 'an agent can read it'; $s = & "$App/andthen-mcp.exe" call tag_voice_note "{`"voice_id`":`"$($n.id)`",`"tags`":`"plot`"}" | Out-String; Check (((Voices-In $here)[0].tags -join ',') -ceq 'plot') 'and sort it'
   Press "voice.$($n.id)"; Press 'voice.remove'; Until { (Voices-In $here)[0].status -eq 'dismissed' } 'it can be removed'; Press (Find 'Put Back' -Name); Until { (Voices-In $here)[0].status -eq 'open' } 'and put back'
   Keys '^+r'; Find 'voice.discard' | Out-Null; Start-Sleep 1; Press 'voice.discard'; Start-Sleep 1; Check (@(Voices-In $here).Count -eq 1 -and @(Get-ChildItem "$here/voice").Count -eq 1) 'Discard leaves nothing behind'
@@ -138,7 +138,7 @@ Step 'Voice notes from a Mac, and one cut short' {
   $b = [IO.File]::ReadAllBytes($said); foreach ($i in 40..43) { $b[$i] = 0 }; [IO.File]::WriteAllBytes("$to/voice/cut.wav", $b)
   Start-Sleep 6; & "$App/andthen-mcp.exe" call open_project "{`"id`":`"$id`"}" | Out-Null
   Until { $null -ne ((Voices-In $to) | Where-Object id -eq 'mac').text } 'a recording from a Mac can be read'; Until { ((Voices-In $to) | Where-Object id -eq 'cut').text -match 'kettle' } 'a recording the app was closed in is found and written down'; Until { (Test-Path "$to/voice/cut.m4a") -and -not (Test-Path "$to/voice/cut.wav") } 'and packed'; Shot '53-from-elsewhere'
-  Press 'voice.play.mac'; Start-Sleep 1; Press 'voice.mac'; Press 'voice.remove'; Until { (Get-Item "$to/voice/mac.m4a").Length -eq 0 } 'the sound of a removed note is wiped' 20
+  Keys '^+3'; Press 'voice.play.list.mac'; Start-Sleep 1; Press 'voice.mac'; Press 'voice.remove'; Until { (Get-Item "$to/voice/mac.m4a").Length -eq 0 } 'the sound of a removed note is wiped' 20
   Keys '^+1'; & "$App/andthen-mcp.exe" call open_project "{`"id`":`"$(Split-Path -Leaf $here)`"}" | Out-Null; Start-Sleep 1; Remove-Item -Recurse -Force $to
 }
 Step 'Pages' {
