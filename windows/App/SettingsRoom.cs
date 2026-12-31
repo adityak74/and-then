@@ -38,6 +38,8 @@ partial class SettingsRoom : Grid {
     all.Children.Add(Card("Text Size", null, Ui.Row(12, s, said)));
     all.Children.Add(Card("Keep Track of the Story", "After a pause, your assistant reads what is new. People, places and open questions gather in Story.", Switch(P.ReadAlong, v => { P.ReadAlong = v; m.StoryDo(new { @do = "readsAlong", on = v }); }).Id("set.story")));
     all.Children.Add(Card("Draw While I Write", "After a pause, draws the passage you are writing while the strip is showing.", Switch(P.AutoDraw, v => P.AutoDraw = v).Id("set.draw")));
+    all.Children.Add(Card("Voice Notes In", "Your computer writes them down by itself. The recording is never sent to an assistant.", Choice(Core.Now("languages")!["all"]!.AsArray().Select(l => (l.Text("id"), l.Text("label"))), P.VoiceLanguage, v => P.VoiceLanguage = v).Id("set.voice")));
+    all.Children.Add(Card("Tag Voice Notes", "Your assistant reads the words of a voice note and gives it a few tags.", Switch(P.TagVoices, v => P.TagVoices = v).Id("set.tags")));
     all.Children.Add(Card("Look for New Versions", "Asks GitHub for the newest version when And Then opens and once an hour. Nothing is installed until you say so.", Switch(P.Updates, v => P.Updates = v).Id("set.updates")));
   }
 

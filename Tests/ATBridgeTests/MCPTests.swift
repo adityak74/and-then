@@ -28,9 +28,9 @@ import ATCore
     #expect(result(t.ask(2, "ping")).isEmpty)
 
     let tools = result(t.ask(3, "tools/list"))["tools"] as? [[String: Any]] ?? []
-    #expect(tools.count == 21)
+    #expect(tools.count == 23)
     let reading = tools.filter { ($0["annotations"] as? [String: Any])?["readOnlyHint"] as? Bool == true }.compactMap { $0["name"] as? String }
-    #expect(Set(reading) == ["get_state", "list_projects", "read_draft", "list_notes", "list_panels", "get_story", "look_at_app", "wait_for_event", "look_up_word"])
+    #expect(Set(reading) == ["get_state", "list_projects", "read_draft", "list_notes", "list_panels", "get_story", "look_at_app", "wait_for_event", "look_up_word", "list_voice_notes"])
 
     #expect(text(t.ask(4, "tools/call", ["name": "get_state"])).contains("Mara"))
     #expect(h.host.calls.last?.agent == "Claude Code")
@@ -98,7 +98,7 @@ import ATCore
 
   @Test func saysWhatToDoWhenTheAppIsClosed() throws {
     let h = try Home(start: false), t = try Tool(h.url)
-    #expect((result(t.ask(1, "tools/list"))["tools"] as? [Any])?.count == 21)
+    #expect((result(t.ask(1, "tools/list"))["tools"] as? [Any])?.count == 23)
     let r = t.ask(2, "tools/call", ["name": "get_state"])
     #expect(result(r)["isError"] as? Bool == true && text(r).contains("Open And Then"))
     _ = t.finish()

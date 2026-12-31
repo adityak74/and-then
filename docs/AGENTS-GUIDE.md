@@ -47,8 +47,9 @@ It speaks MCP 2026-07-28 and the versions from 2024-11-05 to 2025-11-25. The wri
 1. `get_state`, then `read_draft`. Beat and chapter numbers move while the writer writes, so fetch them again before you use them.
 2. Copy quotes exactly, long enough to occur once.
 3. Say one useful thing. `leave_note` for a thought, `propose_edit` for exact words, `point_at` while you talk.
-4. If you can make images, use `set_panel_art` with your own picture. Draw only what is on the page.
-5. To stay alongside, loop on `wait_for_event` and pass back `cursor` each time, so nothing is missed while you work. An answer with no `event` only means that nothing happened yet.
+4. `list_voice_notes` holds what the writer said out loud: loose ideas, not requests to you. `tag_voice_note` sorts one.
+5. If you can make images, use `set_panel_art` with your own picture. Draw only what is on the page.
+6. To stay alongside, loop on `wait_for_event` and pass back `cursor` each time, so nothing is missed while you work. An answer with no `event` only means that nothing happened yet.
 
 ## Agents that see the screen (Skydive and others)
 
@@ -85,7 +86,7 @@ An executable file named after an event, in `~/Library/Application Support/And T
 cat >> "$HOME/reels.log"      # {"event":"reel.ready","payload":{...}}
 ```
 
-Events: `project.opened` `text.settled` `panel.drawn` `panel.failed` `lens.opened` `lens.result` `note.added` `note.resolved` `reel.ready`.
+Events: `project.opened` `text.settled` `panel.drawn` `panel.failed` `lens.opened` `lens.result` `note.added` `note.resolved` `reel.ready` `voice.heard`.
 
 The file must be a regular file (not a link), belong to you, be executable (`chmod +x`), start with a `#!` line if it is a script, and not be writable by others. It is stopped after 30 seconds. Its output is discarded.
 

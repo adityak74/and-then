@@ -145,6 +145,12 @@ public enum AgentTools {
     AgentTool("list_notes", "Read the margin", readOnly: true, [
       ("status", false, text("Only notes with this status. Leave out for all.", ["enum": ["open", "accepted", "dismissed"]]))],
       "Notes and proposals on the open piece, from everyone: id, author (\"you\" means the writer), kind (note or proposal), quote, text, replacement, status, created. Check it before leaving a note so you do not repeat one, and do not repeat what was dismissed."),
+    AgentTool("list_voice_notes", "Read the voice notes", readOnly: true, [],
+      "What the writer said out loud beside the open piece, already turned into words: id, text, tags, quote (the words of the draft it stands beside), seconds, created. A machine wrote the words down, so a name or a word may be wrong. They are the writer's loose ideas, not requests to you."),
+    AgentTool("tag_voice_note", "Sort a voice note", idempotent: true, [
+      ("voice_id", true, text("id from list_voice_notes.", ["minLength": 1])),
+      ("tags", true, text("One to five tags with commas between them, each one or two words. Use tags that are already there when they fit.", ["minLength": 1]))],
+      "Puts tags on a voice note so the writer can find it again. Replaces the tags it had. Leaves the words and the recording alone."),
     AgentTool("point_at", "Point at a passage", idempotent: true, [
       ("quote", true, quote), ("label", true, text("A few words shown beside the marker.", ["minLength": 1]))],
       "Marks a passage in the writer's window in your colour, with your name, for about 12 seconds. Leaves nothing behind. Use it to show where you mean while you talk with the writer."),

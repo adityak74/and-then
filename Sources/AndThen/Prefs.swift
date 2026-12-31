@@ -1,5 +1,6 @@
 import ATCore
 import ATStore
+import ATStudio
 import Foundation
 import Observation
 
@@ -21,6 +22,9 @@ enum SyncChoice: String, CaseIterable { case off, folder, drive }
   var autoDraw: Bool { didSet { store.set(autoDraw, forKey: "autoDraw") } }
   /// Whether the story is read along after a pause.
   var readAlong: Bool { didSet { store.set(readAlong, forKey: "readAlong") } }
+  /// Whether voice notes are sorted by the assistant, and the language they are in.
+  var tagVoices: Bool { didSet { store.set(tagVoices, forKey: "tagVoices") } }
+  var voiceLanguage: String { didSet { store.set(voiceLanguage, forKey: "voiceLanguage") } }
   /// Whether to look for new versions of the app by itself.
   var updates: Bool { didSet { store.set(updates, forKey: "updates") } }
   var sounds: Bool { didSet { store.set(sounds, forKey: "sounds") } }
@@ -41,7 +45,7 @@ enum SyncChoice: String, CaseIterable { case off, folder, drive }
       for b in ATPaths.root.standardizedFileURL.path.utf8 { h = h &* 33 &+ UInt64(b) }
       store = UserDefaults(suiteName: "andthen.test.\(String(h, radix: 36))") ?? .standard
     } else { store = .standard }
-    store.register(defaults: ["stripOn": true, "autoDraw": true, "readAlong": true, "updates": true, "textScale": 1.0])
+    store.register(defaults: ["stripOn": true, "autoDraw": true, "readAlong": true, "tagVoices": true, "updates": true, "textScale": 1.0])
     paper = Paper(rawValue: store.string(forKey: "paper") ?? "") ?? .office
     chosenPaper = store.bool(forKey: "chosenPaper")
     // Until 0.1.4 every piece shared one page. The older pieces stay on the one they had then.
@@ -54,6 +58,7 @@ enum SyncChoice: String, CaseIterable { case off, folder, drive }
     step = s
     asked = store.integer(forKey: "beginningAsked"); taught = store.stringArray(forKey: "taught") ?? []; playable = store.stringArray(forKey: "playable") ?? []
     stripOn = store.bool(forKey: "stripOn"); autoDraw = store.bool(forKey: "autoDraw"); readAlong = store.bool(forKey: "readAlong"); sounds = store.bool(forKey: "sounds"); updates = store.bool(forKey: "updates")
+    tagVoices = store.bool(forKey: "tagVoices"); voiceLanguage = store.string(forKey: "voiceLanguage") ?? Hearing.usual()
     textScale = store.double(forKey: "textScale"); face = store.string(forKey: "face") ?? ""
     let m = store.data(forKey: "model").flatMap { try? JSONDecoder().decode(ModelSettings.self, from: $0) } ?? ModelSettings()
     model = m; modelBox = Locked(m)

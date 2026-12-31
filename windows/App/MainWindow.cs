@@ -117,7 +117,7 @@ partial class MainWindow : Window {
     bar.IsBackButtonVisible = settings || model.Screen == Screen.Writing; bar.IsBackButtonEnabled = true;
     bar.Title = settings ? "Settings" : model.Screen == Screen.Writing ? "" : "And Then"; bar.Content = model.Screen == Screen.Writing && !settings ? titled : null;
     Titled(); Tools(); (r as DrawerRoom)?.Give();
-    if (writing != null) foreach (var p in new[] { Part.Bar, Part.Foot, Part.Side, Part.Card, Part.Word, Part.Notes, Part.Find }) writing.Show(p);
+    if (writing != null) foreach (var p in new[] { Part.Bar, Part.Foot, Part.Side, Part.Card, Part.Word, Part.Notes, Part.Voice, Part.Find }) writing.Show(p);
   }
   readonly Grid titled = new() { ColumnSpacing = 8, HorizontalAlignment = HorizontalAlignment.Left };
   void Titled() {
@@ -135,7 +135,7 @@ partial class MainWindow : Window {
     }
   }
   public void Back() { if (settings) { settings = false; Room(); if (model.Screen == Screen.Writing) model.FocusText(); } else model.GoBack(); }
-  public void OpenSettings() { if (settings || model.Screen == Screen.FirstRun) return; model.Flush(); settings = true; Room(); }
+  public void OpenSettings() { if (settings || model.Screen == Screen.FirstRun) return; model.FinishVoice(); model.StopPlaying(); model.Flush(); settings = true; Room(); }
 
   // MARK: Commands
 
@@ -146,9 +146,10 @@ partial class MainWindow : Window {
       var n = new SplitButton { Content = Ui.Row(8, Ui.Icon("\uE70F", 14), new TextBlock { Text = "New" }), Flyout = Ui.Menu(Ui.Item("Story", () => model.Begin("story"), keys: "Ctrl+N"), Ui.Item("Article", () => model.Begin("article")), Ui.Item("Script", () => model.Begin("script")), Ui.Item("Screenplay", () => model.Begin("screenplay")), new MenuFlyoutSeparator(), Ui.Item("Open a File…", OpenFiles, keys: "Ctrl+O")) }.Id("new", "New").Tip("New Story (Ctrl+N)");
       n.Click += (_, _) => model.Begin("story"); s.Children.Add(n);
     } else {
+      s.Children.Add(Ui.Symbol("\uE720", "Record a Voice Note (Ctrl+Shift+R)", model.ToggleVoice).Id("voice.record", "Record a voice note"));
       s.Children.Add(Ui.Symbol("\uE81C", "History (Ctrl+H)", () => ShowHistory()).Id("history", "History"));
       var on = model.Prefs.StripOn && !model.FocusMode && model.Prefs.Step == Beginning.Done;
-      var b = Ui.Symbol("\uE90D", "Show or Hide What Is Beside the Page (Ctrl+\\)", model.ToggleSide).Id("side", "Story and Strip"); if (model.Prefs.Step != Beginning.Done) b.IsEnabled = false; else if (on) b.Background = Ui.Theme("SubtleFillColorSecondaryBrush"); s.Children.Add(b);
+      var b = Ui.Symbol("\uE90D", "Show or Hide What Is Beside the Page (Ctrl+\\)", model.ToggleSide).Id("side", "Story, Strip and Voice"); if (model.Prefs.Step != Beginning.Done) b.IsEnabled = false; else if (on) b.Background = Ui.Theme("SubtleFillColorSecondaryBrush"); s.Children.Add(b);
     }
     var more = Ui.Symbol("\uE712", "More", () => { }).Id("more", "More"); more.Flyout = More(); s.Children.Add(more);
   }
@@ -157,7 +158,7 @@ partial class MainWindow : Window {
       m.Items.Clear(); void Add(params MenuFlyoutItemBase[] all) { foreach (var i in all) m.Items.Add(i); }
       if (model.Screen == Screen.Writing && model.Project is { } p) {
         var look = Ui.Sub("Look", [.. Lens.All.Select(l => (MenuFlyoutItemBase)Ui.Item(l.Menu, () => Look(l), keys: "Ctrl+" + l.Key)), new MenuFlyoutSeparator(), Ui.Item("Bring Back Last Card", model.RecallCard, keys: "Ctrl+0", on: model.LastCard != null)]);
-        Add(look, Ui.Item("Leave a Note…", () => model.StartAsking("note"), keys: "Ctrl+Shift+M"), Ui.Item("Look Up Word", () => model.LookUp(), keys: "Ctrl+D"), new MenuFlyoutSeparator(),
+        Add(look, Ui.Item("Leave a Note…", () => model.StartAsking("note"), keys: "Ctrl+Shift+M"), Ui.Item(model.Speaking == null ? "Record a Voice Note" : "Finish the Voice Note", model.ToggleVoice, keys: "Ctrl+Shift+R"), Ui.Item("Look Up Word", () => model.LookUp(), keys: "Ctrl+D"), new MenuFlyoutSeparator(),
           Ui.Item("Find…", () => model.OpenFind(false), keys: "Ctrl+F"), Ui.Item("Replace…", () => model.OpenFind(true), keys: "Ctrl+Shift+H"), new MenuFlyoutSeparator(),
           Ui.Check("Focus", model.FocusMode, () => model.SetFocus(!model.FocusMode), "Ctrl+Shift+F"), Ui.Item("Bigger Text", () => model.Bigger(0.1), keys: "Ctrl++"), Ui.Item("Smaller Text", () => model.Bigger(-0.1), keys: "Ctrl+-"), Pages(), new MenuFlyoutSeparator(),
           Ui.Sub("Comic Strip", Ui.Item("Draw This Beat", () => model.DrawBeat(model.CaretBeat), keys: "Ctrl+Shift+D"), Ui.Item(model.Undrawn.Count == 0 ? "Everything So Far Is Drawn" : $"Draw Everything So Far ({model.Undrawn.Count})", DrawAll, on: model.Undrawn.Count > 0), Ui.Item("Stop Drawing", model.StopDrawing, on: model.Queue != null || model.Jobs.Count > 0)), new MenuFlyoutSeparator(),
@@ -202,8 +203,8 @@ partial class MainWindow : Window {
     for (var i = 0; i < 5; i++) { var l = Lens.All[i]; On(VirtualKey.Number1 + i, c, () => Look(l)); }
     On(VirtualKey.K, c, () => Look(Lens.All[5])); On(VirtualKey.Number0, c, model.RecallCard); On(VirtualKey.D, c, () => model.LookUp());
     On(VirtualKey.F, c, () => model.OpenFind(false)); On(VirtualKey.H, cs, () => model.OpenFind(true)); On(VirtualKey.H, c, ShowHistory); On(VirtualKey.G, c, () => model.Next(1)); On(VirtualKey.G, cs, () => model.Next(-1)); On(VirtualKey.F3, 0, () => model.Next(1)); On(VirtualKey.F3, VirtualKeyModifiers.Shift, () => model.Next(-1));
-    On(VirtualKey.M, cs, () => model.StartAsking("note")); On(VirtualKey.F, cs, () => model.SetFocus(!model.FocusMode)); On(VirtualKey.L, c, model.GoBack); On(VirtualKey.Left, VirtualKeyModifiers.Menu, Back, true); On((VirtualKey)220, c, model.ToggleSide); On(VirtualKey.D, cs, () => model.DrawBeat(model.CaretBeat));
-    On(VirtualKey.Number1, cs, () => model.Show("strip")); On(VirtualKey.Number2, cs, () => model.Show("story")); On(VirtualKey.S, cs, SaveCopy);
+    On(VirtualKey.M, cs, () => model.StartAsking("note")); On(VirtualKey.R, cs, model.ToggleVoice); On(VirtualKey.F, cs, () => model.SetFocus(!model.FocusMode)); On(VirtualKey.L, c, model.GoBack); On(VirtualKey.Left, VirtualKeyModifiers.Menu, Back, true); On((VirtualKey)220, c, model.ToggleSide); On(VirtualKey.D, cs, () => model.DrawBeat(model.CaretBeat));
+    On(VirtualKey.Number1, cs, () => model.Show("strip")); On(VirtualKey.Number2, cs, () => model.Show("story")); On(VirtualKey.Number3, cs, () => model.Show("voice")); On(VirtualKey.S, cs, SaveCopy);
     On((VirtualKey)187, c, () => model.Bigger(0.1)); On(VirtualKey.Add, c, () => model.Bigger(0.1)); On((VirtualKey)189, c, () => model.Bigger(-0.1)); On(VirtualKey.Subtract, c, () => model.Bigger(-0.1));
     On(VirtualKey.S, c, () => model.Sync(true), true); On((VirtualKey)188, c, OpenSettings, true); On(VirtualKey.O, c, () => { if (model.Screen != Screen.FirstRun) OpenFiles(); }, true);
     On(VirtualKey.N, c, () => { settings = false; if (model.Screen == Screen.FirstRun) model.SkipBeginning(); model.Begin("story"); }, true);

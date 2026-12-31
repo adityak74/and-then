@@ -9,6 +9,8 @@ The [MIT licence](LICENSE) covers the code of And Then. It does not cover the fo
 - Klee One: SIL Open Font License, `Resources/Fonts/KleeOne-OFL.txt`
 - Nanum Pen Script: SIL Open Font License, `Resources/Fonts/NanumPenScript-OFL.txt`
 - The dictionary: Open English WordNet (CC BY 4.0) and Princeton WordNet, `Resources/Words/NOTICE.txt`
+- The speech library in `voice/tinyasr` and its models, by Dmytro Karaush and Telegram Messenger: Apache License 2.0, `voice/tinyasr/LICENSE`
+- Silero VAD, which tells speech from silence, by the Silero Team: MIT
 
 **In the Windows app** (`windows/`), which carries these beside the program:
 

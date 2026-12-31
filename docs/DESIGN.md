@@ -49,6 +49,8 @@ All results are JSON objects. Errors are plain sentences that say what to do nex
 | `look_up_word` | word | `{word, sound, senses}` or `{found: false}` |
 | `propose_edit` | quote, replacement, why | `{note_id}`: waits in the margin, the writer decides |
 | `list_notes` | status? | `{notes:[...]}` |
+| `list_voice_notes` | | `{voice_notes:[{id,text,tags,quote,seconds,created}]}` |
+| `tag_voice_note` | voice_id, tags | `{tags}`: replaces the tags; the words and the recording stay |
 | `point_at` | quote, label | `{}`: a coloured marker in the agent's colour for ~12 s |
 | `use_lens` | lens, quote?, ask? | `{result}`: also shown to the writer as a card |
 | `list_panels` | | `{panels:[{id,beat,style,quote,alt,mood,artist}]}` |

@@ -14,7 +14,7 @@ class Card {
 class WordCard { public readonly string Id = Guid.NewGuid().ToString(); public string Text = "", Shown = ""; public Span Range; public JsonNode? Entry; public bool All; public int Typed; public bool Differs => !Shown.Equals(Text, StringComparison.CurrentCultureIgnoreCase); }
 class Notice { public readonly string Id = Guid.NewGuid().ToString(); public string Text = ""; public string? Action; public Action? Run; public bool Lasting, Calm; }
 /// What a part of the window shows. The model says which has changed and the window draws that one again.
-enum Part { Screen, Drawer, Title, Card, Word, Foot, Bar, Notes, Notices, Side, Story, Strip, Page, Sync, Find, Presence }
+enum Part { Screen, Drawer, Title, Card, Word, Foot, Bar, Notes, Notices, Side, Story, Strip, Page, Sync, Find, Presence, Voice, VoicePlaces, Played }
 
 /// The whole app behind the window. Lives on the window's thread; anything slow happens in the core and comes back.
 partial class Model {
@@ -70,7 +70,7 @@ partial class Model {
   static List<Project> All() => Core.Now("projects").To<List<Project>>();
   /// False when the last words could not be saved anywhere.
   public bool Close() {
-    Flush(); if (!Rescue()) return false;
+    PutVoicesDown(); Flush(); if (!Rescue()) return false;
     RememberPlace(); EndStory(); lensStop?.Cancel(); StopDrawing();
     try { Core.Now("hush"); Core.Now("ended"); } catch (Exception e) { Log.Write("Close", e); }
     return true;
@@ -89,11 +89,11 @@ partial class Model {
       var page = PaperOf(p); if (page != Prefs.Paper) Prefs.Paper = page;
       if (p.Paper == null && p.Created >= Prefs.PapersSince) { Change(id, q => q.Paper = page); p = Project; }
       Screen = Screen.Writing; Tell(Part.Screen); Draft.UpdateLayout();
-      Log.Took("Read", t0); Dress(); Draft.Load(t, p.IsScreenplay, caret); Log.Took("Page", t0);
+      Log.Took("Read", t0); Dress(); Draft.Load(t, p.IsScreenplay, caret); Log.Took("Page", t0); ReadVoices(id);
       BeginStory(p); Log.Took("Story", t0); Study(); Marks(); Log.Took("Study", t0);
       Emit("project.opened", new() { ["id"] = id, ["title"] = p.Title });
       RememberPlace(); FocusText();
-      Tell(Part.Title, Part.Bar, Part.Foot, Part.Side, Part.Notes, Part.Card, Part.Word); Log.Took("Open", t0);
+      Tell(Part.Title, Part.Bar, Part.Foot, Part.Side, Part.Notes, Part.Card, Part.Word, Part.Voice); Log.Took("Open", t0);
     } catch (Exception e) { Tell(e); }
   }
   public void FocusText() { if (Screen == Screen.Writing && Asking == null) Draft.Box.Focus(Microsoft.UI.Xaml.FocusState.Programmatic); }
@@ -103,8 +103,8 @@ partial class Model {
   /// Puts the open piece away. Its words are on disk before anything else happens; if they cannot be, it stays open and this is false.
   bool Leave() {
     if (Project == null) return true;
-    Stir(); Flush(); if (!Rescue()) return false;
-    RememberPlace(); CloseCard(); lensStop?.Cancel(); Word = null; Leaving = false; Needs = null; Foot = null; Greeting = null; edits = savedEdits = 0; askedAt = -1; Asking = null; OpenNote = null; pointers.Clear();
+    Stir(); FinishVoice(); Flush(); if (!Rescue()) return false;
+    CloseVoices(); RememberPlace(); CloseCard(); lensStop?.Cancel(); Word = null; Leaving = false; Needs = null; Foot = null; Greeting = null; edits = savedEdits = 0; askedAt = -1; Asking = null; OpenNote = null; pointers.Clear();
     Stop("study", "quiet", "settled", "pause", "longPause", "foot", "eyes", "eyesEnd", "word", "shown", "save"); saveDue = false;
     StopDrawing(); EndStory(); Project = null;
     return true;
@@ -200,7 +200,7 @@ partial class Model {
     Span Move(Span x) => AndThen.Draft.Shift(x, r.At, gone, r.Length) ?? new(r.At, 0);
     for (var i = 0; i < Beats.Count; i++) { var b = Beats[i]; if (b.End >= r.At) { var m = Move(new(b.Start, b.Length)); Beats[i] = b with { Start = m.At, Length = m.Length }; } }
     for (var i = 0; i < touched.Count; i++) touched[i] = Move(touched[i]);
-    Touch(r, delta);
+    Touch(r, delta); MoveVoices(r.At, gone, r.Length);
     if (Card is { } c) { c.Range = Move(c.Range); if (c.Arrived && delta > 0 && (c.Typed += delta) >= 40 && !Hovered) CloseCard(); }
     if (Word is { } w) { w.Range = Move(w.Range); w.Typed += Math.Max(0, delta); if (w.Typed >= 40 && !Hovered) CloseWord(); }
     BeginningHeard();
@@ -259,7 +259,7 @@ partial class Model {
     Beats = [.. o["beats"]!.AsArray().Select(b => new Beat((int)b!["id"]!, (int)b["chapter"]!, (int)b["start"]!, (int)b["length"]!))];
     Matches = o["matches"] is JsonObject m ? m.ToDictionary(x => int.Parse(x.Key), x => Panels.FirstOrDefault(p => p.Id == (string)x.Value!)!).Where(x => x.Value != null).ToDictionary(x => x.Key, x => x.Value) : [];
     Stale = [.. o["stale"]?.AsArray().Select(x => (int)x!) ?? []];
-    Marks(); Tell(Part.Title, Part.Strip);
+    FollowVoices(); Marks(); Tell(Part.Title, Part.Strip);
   }
   /// Beats as they are this instant, for agents.
   async Task Fresh() { if (Project is { } p) { int n = edits; var o = await Core.Later("study", new { text = Draft.Text, kind = p.Kind, panels = Panels }); if (edits == n && Project?.Id == p.Id) Take(o!); } }
@@ -291,6 +291,7 @@ partial class Model {
 
   /// Escape puts away the nearest thing: the question field, the card, a note, then focus mode.
   public bool Escape() {
+    if (Speaking != null) { FinishVoice(); return true; }
     if (Asking != null) { StopAsking(); return true; }
     if (Leaving) { Leaving = false; Tell(Part.Bar); FocusText(); return true; }
     if (FindOpen) { CloseFind(); return true; }

@@ -21,9 +21,9 @@ struct WritingView: View {
 
 /// What stands to the right of the page. With more than one side on offer, a segmented control chooses between them.
 enum InspectorSide: String, CaseIterable {
-  case strip, story
-  var label: String { switch self { case .strip: return "Strip"; case .story: return "Story" } }
-  var menuTitle: String { switch self { case .strip: return "Comic Strip"; case .story: return "Story" } }
+  case strip, story, voice
+  var label: String { switch self { case .strip: return "Strip"; case .story: return "Story"; case .voice: return "Voice" } }
+  var menuTitle: String { switch self { case .strip: return "Comic Strip"; case .story: return "Story"; case .voice: return "Voice Notes" } }
 }
 private struct InspectorView: View {
   @Environment(AppModel.self) private var model
@@ -34,6 +34,8 @@ private struct InspectorView: View {
     Group {
       if model.side == .story, choice, let s = model.story {
         StoryView(model: s) { model.showWords($0) }.id(ObjectIdentifier(s)).overlay(alignment: .top) { LinearGradient(colors: [palette.c.room.color, palette.c.room.color.opacity(0)], startPoint: .top, endPoint: .bottom).frame(height: 18).allowsHitTesting(false) }.padding(.top, 96).frame(width: 312).padding(.trailing, 12)
+      } else if model.side == .voice, choice {
+        VoiceList().padding(.top, 96).frame(width: 286).padding(.leading, 14).padding(.trailing, 24)
       } else {
         StripView().overlay(alignment: .top) { TopFade(height: choice ? 124 : 88).padding(.horizontal, -20) }.padding(.leading, 4).padding(.trailing, 32)
       }
@@ -41,7 +43,7 @@ private struct InspectorView: View {
     .overlay(alignment: .top) {
       if choice {
         Picker("Beside the page", selection: $m.side) { ForEach(InspectorSide.allCases, id: \.self) { Text($0.label).tag($0) } }
-          .pickerStyle(.segmented).labelsHidden().frame(width: 168).padding(.top, 60).padding(.trailing, model.side == .strip ? 28 : 12).accessibilityIdentifier("side.choose")
+          .pickerStyle(.segmented).labelsHidden().frame(width: 204).padding(.top, 60).padding(.trailing, model.side == .strip ? 28 : 12).accessibilityIdentifier("side.choose")
       }
     }
   }
@@ -65,6 +67,7 @@ struct PageView: View {
     ZStack(alignment: .topLeading) {
       EditorHost(editor: model.editor).opacity(model.turning == nil ? 1 : 0).accessibilitySortPriority(2)
       MarginMarks()
+      if !model.focusMode, model.project?.finished != true { StickyLayer().transition(.opacity) }
       if paper == .typewriter, model.turning == nil { PlatenLayer() }
       Aside()
       TopFade(height: paper == .bluescreen ? 64 : 88)
@@ -76,7 +79,7 @@ struct PageView: View {
       VStack(spacing: 8) {
         Spacer()
         if model.needs != nil { NeedsCard().transition(Motion.enter(.scale(scale: 0.95, anchor: .bottom))) }
-        if model.leaving != nil { NextField() } else if model.project?.finished == true, model.asking == nil { if !model.focusMode { EndBar().opacity(model.typing ? 0 : 1).transition(.opacity) } } else if !model.focusMode, model.prefs.step == .done || model.prefs.step == .eyes { LensBar().opacity(model.typing && model.asking == nil ? 0 : 1) }
+        if let s = model.speaking { SpeakingBar(speaking: s).id(s.id) } else if model.leaving != nil { NextField() } else if model.project?.finished == true, model.asking == nil { if !model.focusMode { EndBar().opacity(model.typing ? 0 : 1).transition(.opacity) } } else if !model.focusMode, model.prefs.step == .done || model.prefs.step == .eyes { LensBar().opacity(model.typing && model.asking == nil ? 0 : 1) }
         if paper.hasStatusLine, !model.focusMode { StatusLine() } else { FootLine().frame(height: 22).padding(.bottom, 4) }
       }.frame(maxWidth: .infinity)
     }
@@ -157,7 +160,7 @@ private struct Aside: View {
         line("What happened today that you’d tell a friend?", y: g.caret.minY - g.scrollY - spec.line * 1.15)
       } else if let t = model.greeting, g.caret.maxY + spec.line >= g.textEnd {
         line("And then: \(t)", y: g.textEnd - g.scrollY + spec.line * 0.35)
-      } else if model.project?.finished == true, model.editor.length > 0, !model.prefs.stripOn || model.focusMode || model.side == .story {
+      } else if model.project?.finished == true, model.editor.length > 0, !model.prefs.stripOn || model.focusMode || model.side != .strip {
         line("The end.", y: g.textEnd - g.scrollY + spec.line * 0.35)      // the frame that says so is out of sight
       }
     }.allowsHitTesting(false)
@@ -481,8 +484,9 @@ struct WritingToolbar: ToolbarContent {
     }
     if #available(macOS 26.0, *) { ToolbarSpacer(.fixed) }
     ToolbarItemGroup(placement: .primaryAction) {
+      Button { model.toggleVoice() } label: { Label("Voice Note", systemImage: model.speaking == nil ? "mic" : "mic.fill") }.control("voice.record", model.speaking == nil ? "Record a voice note" : "Finish the voice note", "shift+cmd+R").help(model.speaking == nil ? "Record a Voice Note  ⇧⌘R" : "Finish  ⇧⌘R")
       Button { if let p = model.project { model.flush(); model.showing = .history(p) } } label: { Label("History", systemImage: "clock.arrow.circlepath") }.control("history.open", "History", "opt+cmd+H").help("History  ⌥⌘H")
-      Button { model.toggleInspector() } label: { Label("Strip and Story", systemImage: "sidebar.trailing") }.control("strip.toggle", "Show or hide the strip and story").help("Show or Hide Strip and Story")
+      Button { model.toggleInspector() } label: { Label("Strip, Story and Voice", systemImage: "sidebar.trailing") }.control("strip.toggle", "Show or hide what is beside the page").help("Show or Hide Strip, Story and Voice")
     }
   }
 }

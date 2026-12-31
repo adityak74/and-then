@@ -22,6 +22,8 @@
 
 <p align="center"><sub>Recorded in the app. The answers and drawings are real ones from Claude, replayed without the wait: a card usually takes seconds, a fact check or a panel up to a few minutes.</sub></p>
 
+> **New in 0.1.6: [voice notes](#voice-notes).** Say an idea out loud and it sticks beside the line you were on, written down on your own computer and tagged by your assistant. On Mac and Windows.
+
 Most writing tools with AI race you to the end of the paragraph. And Then does the opposite. You write; it reads along. Ask for another point of view, a fact check or a question, and the answer comes on a card that goes away again. Nothing is ever typed into your draft for you.
 
 Beside the text, your story appears as a comic strip, a panel for each passage, captioned with your own words. The last panel is always empty.
@@ -49,6 +51,8 @@ The pictures and shortcuts here are from the Mac. On Windows most shortcuts use 
 ![The six drawing styles](docs/samples/styles.jpg)
 
 **The story.** Beside the strip, And Then keeps track of the people, places, events and open questions in what you have written. What the text says, what it only suggests and what is merely possible are kept apart, and two passages that disagree are pointed out. You confirm, correct or dismiss any of it. It reads as you write, using your own model; turn it off under Settings › Writing.
+
+<a id="voice-notes"></a>**Voice notes.** Press ⇧⌘R (Ctrl+Shift+R on Windows), say the idea, and press it again. It sticks beside the line you were on: play it, read it, and find it later by its tags. Your computer writes the words down by itself, in English, Spanish, Italian or Portuguese.
 
 **Five pages.** The app stays quiet and modern; the page can be the one you first wrote on. Choose Word Processor, Exercise Book, Typewriter, Blue Screen or One Bit, and change your mind whenever you like.
 
@@ -99,7 +103,7 @@ The lenses and drawings use a model you already have. Install [Claude Code](http
 
 The first run is one question, "Where did you first write?", and then a blank page. Write about something that happened today, and stop when you like. At around forty words your first panel appears; it takes about a minute.
 
-**What leaves your computer.** Your drafts stay on your computer unless you turn on sync. When you use a lens, or a panel is drawn, the passage and some of the text around it go to the model you chose, under your own account. With a model on your computer they go nowhere, unless you let Claude or Codex draw. Panels are drawn as you write while the strip is showing, and the story is read as you write; you can turn off either in Settings. The app runs your own signed-in command line tool and never sees your password or tokens. It has no accounts and no analytics. When it opens, and about once an hour while it is open, it asks GitHub whether there is a newer version, which you can turn off in **Settings › Writing**.
+**What leaves your computer.** Your drafts stay on your computer unless you turn on sync. When you use a lens, or a panel is drawn, the passage and some of the text around it go to the model you chose, under your own account. The words of a voice note go there too, to be tagged; the recording never does. With a model on your computer they go nowhere, unless you let Claude or Codex draw. Panels are drawn as you write while the strip is showing, and the story is read as you write; you can turn off any of these in Settings. The app runs your own signed-in command line tool and never sees your password or tokens. It has no accounts and no analytics. When it opens, and about once an hour while it is open, it asks GitHub whether there is a newer version, which you can turn off in **Settings › Writing**.
 
 ## Using a model on your computer (experimental)
 
@@ -137,7 +141,7 @@ This is an early version. It is good enough to write in, and these parts are not
 
 This is for the Mac app. The Windows app is in the `windows` folder, with [its own steps](windows/README.md).
 
-You need the Xcode Command Line Tools with a macOS 26 SDK. There are no other dependencies.
+You need the Xcode Command Line Tools with a macOS 26 SDK, and [Rust](https://rustup.rs) for the part that writes down voice notes. The first build fetches its speech models, about 34 MB.
 
 ```sh
 git clone https://github.com/adityak74/and-then.git
@@ -154,6 +158,7 @@ scripts/dmg.sh       # dist/And-Then.dmg
 | `Sources/ATStore` | Files, snapshots, sync |
 | `Sources/ATStudio` | Lenses, panels, films |
 | `Sources/ATBridge`, `Sources/andthen-mcp` | The agent socket, MCP server and command line tool |
+| `voice` | The program that turns voice notes into words |
 | `windows` | The Windows app: C# and WinUI 3 over the same Swift core |
 | `fonts` | The typeface, built from source |
 
@@ -161,7 +166,7 @@ The thinking behind it is in [docs/DESIGN.md](docs/DESIGN.md). To release a vers
 
 ## Credits
 
-[Klee One](https://github.com/fontworks-fonts/Klee) and Nanum Pen Script, under the SIL Open Font License. The dictionary is built from [Open English WordNet](https://en-word.net) (CC BY 4.0), derived from Princeton WordNet. Their licences ship inside the app.
+[Klee One](https://github.com/fontworks-fonts/Klee) and Nanum Pen Script, under the SIL Open Font License. The dictionary is built from [Open English WordNet](https://en-word.net) (CC BY 4.0), derived from Princeton WordNet. Voice notes are written down by [TinyASR](https://huggingface.co/TelegramMessenger/TinyASR) (Apache License 2.0), with [Silero VAD](https://github.com/snakers4/silero-vad) (MIT). Their licences ship inside the app.
 
 ## Licence
 

@@ -56,6 +56,20 @@ final class FakeRemote: RemoteStore, @unchecked Sendable {
     #expect(try b.store.snapshotText(kept, of: p.id) == "one two")
   }
 
+  @Test(arguments: [true, false]) func voiceNotesTravelAndCanBeTakenBack(folder: Bool) async throws {
+    let remote: RemoteStore = folder ? cloud : FakeRemote()
+    let a = device("A", remote), b = device("B", remote), p = try a.store.create(title: "Kettle", kind: .story, text: "one")
+    try put("sound", a.store.voiceFolder(of: p.id).appendingPathComponent("v1.m4a")); try put("tape", a.store.voiceFolder(of: p.id).appendingPathComponent("v2.caf"))
+    try a.store.saveVoices([VoiceNote(id: "v1", quote: "one", text: "Said.", tags: ["plot"], seconds: 2)], for: p.id)
+    #expect(try await a.engine.sync().pushed == 4); _ = try await b.engine.sync()        // the tape of a recording in progress stays here
+    #expect(try b.store.voices(of: p.id) == a.store.voices(of: p.id)); #expect(get(b.store.voiceFolder(of: p.id).appendingPathComponent("v1.m4a")) == "sound")
+    // One adds a note while the other removes the first: both hold.
+    try a.store.saveVoices(a.store.voices(of: p.id) + [VoiceNote(id: "v3", text: "More.")], for: p.id)
+    var l = try b.store.voices(of: p.id); l[0].status = .dismissed; try b.store.saveVoices(l, for: p.id); try put("", b.store.voiceFolder(of: p.id).appendingPathComponent("v1.m4a"))
+    _ = try await b.engine.sync(); _ = try await a.engine.sync(); _ = try await b.engine.sync()
+    for d in [a, b] { #expect(try d.store.voices(of: p.id).map(\.status) == [.dismissed, .open]); #expect(get(d.store.voiceFolder(of: p.id).appendingPathComponent("v1.m4a")) == "") }
+  }
+
   @Test func bothChanged() async throws {
     let a = device("A", cloud), b = device("B", cloud)
     let p = try a.store.create(title: "Kettle", kind: .story, text: "start")

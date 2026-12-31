@@ -4,9 +4,9 @@ name: Windows
 on:
   push:
     branches: [main]
-    paths: ["windows/**", "Sources/**", "Tests/**", "Resources/**", "Package.swift", ".github/workflows/windows.yml"]
+    paths: ["windows/**", "voice/**", "scripts/voice.sh", "Sources/**", "Tests/**", "Resources/**", "Package.swift", ".github/workflows/windows.yml"]
   pull_request:
-    paths: ["windows/**", "Sources/**", "Tests/**", "Resources/**", "Package.swift", ".github/workflows/windows.yml"]
+    paths: ["windows/**", "voice/**", "scripts/voice.sh", "Sources/**", "Tests/**", "Resources/**", "Package.swift", ".github/workflows/windows.yml"]
   workflow_dispatch:
   workflow_call:
     secrets:
@@ -49,6 +49,8 @@ jobs:
         run: ./windows/scripts/install-swift.ps1 -Version $env:SWIFT
       - name: Build the core
         run: ./windows/scripts/build.ps1 -Core
+      - name: Build the voice program
+        run: ./windows/scripts/build.ps1 -Voice
       - name: Build the app
         env:
           ANDTHEN_GOOGLE_CLIENT: ${{ secrets.ANDTHEN_GOOGLE_CLIENT }}
@@ -60,7 +62,7 @@ jobs:
         with: { name: windows-installer, path: dist/And-Then-*, if-no-files-found: error, retention-days: 30, compression-level: 0 }
       - name: Use the app
         id: use
-        timeout-minutes: 16
+        timeout-minutes: 18
         run: ./windows/scripts/drive.ps1 -App dist/AndThen -Out shots
       - name: Say where it fell
         if: "!cancelled() && steps.use.outcome == 'failure'"

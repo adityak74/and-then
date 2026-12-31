@@ -1,6 +1,6 @@
 # Builds the Windows app. Run on Windows with the Swift toolchain, the .NET 10 SDK and, for -Installer, Inno Setup 6:
-#   ./windows/scripts/build.ps1 -Core -App      then start dist/AndThen/AndThen.exe
-param([switch]$Core, [switch]$App, [switch]$Installer, [switch]$Test, [switch]$Quick, [string]$Filter, [string]$Version = $(if ($env:ANDTHEN_VERSION) { $env:ANDTHEN_VERSION } else { '0.1.4' }))
+#   ./windows/scripts/build.ps1 -Core -Voice -App      then start dist/AndThen/AndThen.exe
+param([switch]$Core, [switch]$Voice, [switch]$App, [switch]$Installer, [switch]$Test, [switch]$Quick, [string]$Filter, [string]$Version = $(if ($env:ANDTHEN_VERSION) { $env:ANDTHEN_VERSION } else { '0.1.4' }))
 $ErrorActionPreference = 'Stop'
 $root = Resolve-Path "$PSScriptRoot/../.."
 Set-Location $root
@@ -28,6 +28,25 @@ if ($Core) {
   Run 'The core' { swift build -c release --product AndThenCore }
   Run 'andthen-mcp' { swift build -c release --product andthen-mcp }
 }
+# The program that turns voice notes into words, and its models: what scripts/voice.sh does on a Mac. Needs Rust.
+if ($Voice) {
+  $v = "$root/.build/voice"; New-Item -ItemType Directory -Force "$v/Voice" | Out-Null
+  $env:RUSTFLAGS = '-C target-feature=+crt-static'      # nothing of Visual C++ has to be installed for it
+  Run 'The voice program' { cargo build --quiet --release --locked --offline --manifest-path voice/Cargo.toml --target x86_64-pc-windows-msvc --target-dir "$v/target" }
+  Copy-Item "$v/target/x86_64-pc-windows-msvc/release/andthen-hear.exe" $v
+  # The same fixed revision and sums as in scripts/voice.sh.
+  $script = Get-Content -Raw scripts/voice.sh; $from = [regex]::Match($script, '(?m)^from=(\S+)').Groups[1].Value
+  foreach ($m in [regex]::Matches($script, '(?m)^get (\S+) ([0-9a-f]{64})\r?$')) {
+    $to = "$v/Voice/$($m.Groups[1].Value)"; $sum = $m.Groups[2].Value
+    if ((Test-Path $to) -and (Get-FileHash $to).Hash -eq $sum) { continue }
+    Invoke-WebRequest "$from/$($m.Groups[1].Value).gz" -OutFile "$to.gz" -MaximumRetryCount 3 -RetryIntervalSec 5
+    $i = [IO.Compression.GZipStream]::new([IO.File]::OpenRead("$to.gz"), [IO.Compression.CompressionMode]::Decompress); $o = [IO.File]::Create("$to.new"); try { $i.CopyTo($o) } finally { $o.Dispose(); $i.Dispose() }; Remove-Item "$to.gz"
+    if ((Get-FileHash "$to.new").Hash -ne $sum) { Remove-Item "$to.new"; throw "$to is not the file it should be." }
+    Move-Item -Force "$to.new" $to
+  }
+  if (@(Get-ChildItem "$v/Voice" -Include *.tzf, *.onnx -Recurse).Count -ne 2) { throw 'The speech models are not all there.' }
+  Copy-Item voice/tinyasr/LICENSE "$v/Voice/TinyASR-LICENSE.txt"; Copy-Item voice/Silero-VAD-LICENSE.txt "$v/Voice"
+}
 if ($App) {
   if (Test-Path $out) { Remove-Item -Recurse -Force $out }
   Run 'The app' { dotnet publish windows/App/AndThen.csproj -c Release -p:Platform=x64 -p:Version=$Version -o $out }
@@ -48,6 +67,7 @@ if ($App) {
   }
   New-Item -ItemType Directory "$out/Fonts", "$out/Licences" | Out-Null
   Copy-Item -Recurse 'Resources/Words' "$out/Words"
+  Copy-Item '.build/voice/andthen-hear.exe' $out; Copy-Item -Recurse '.build/voice/Voice' "$out/Voice"
   Copy-Item 'Resources/Fonts/KleeOne-*', 'Resources/Fonts/NanumPenScript-*' "$out/Fonts"
   Join-Fonts ('Regular', 'Bold', 'Italic', 'BoldItalic' | ForEach-Object { "$root/Resources/Fonts/AndThen-$_.ttf" }) "$out/Fonts/AndThen.ttc"
   Copy-Item 'windows/App/AndThen.ico' $out

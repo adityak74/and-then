@@ -197,7 +197,7 @@ partial class Model {
 
   // MARK: The question field
 
-  public void StartAsking(string what) { if (Screen != Screen.Writing) return; Stir(); if (FocusMode) SetFocus(false); Asking = what; Tell(Part.Bar); }
+  public void StartAsking(string what) { if (Screen != Screen.Writing) return; FinishVoice(); Stir(); if (FocusMode) SetFocus(false); Asking = what; Tell(Part.Bar); }
   public void StopAsking() { Asking = null; Tell(Part.Bar); FocusText(); }
   public void Answer(string text) {
     var t = text.Trim(); var what = Asking; StopAsking(); if (t == "") return;

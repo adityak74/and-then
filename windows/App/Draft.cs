@@ -368,6 +368,8 @@ partial class Draft : Grid {
     try { Box.Document.GetRange(r.At, Math.Max(r.End, r.At)).GetRect(PointOptions.ClientCoordinates, out var q, out _); return Double(q) ? new Rect(q.X + Left, q.Y, q.Width, q.Height) : null; } catch { return null; }
     static bool Double(Rect q) => !double.IsNaN(q.X) && !double.IsInfinity(q.Y);
   }
+  /// Where the line at a place begins. The box of the very first line starts at the top of the sheet, with the room above the words in it.
+  public double? LineTop(int at) => Where(new(at, 0)) is not { } r ? null : r.Y + Scroll < Spec.Top / 2 ? r.Y + Spec.Top : r.Y;
   public double Scroll => scroller?.VerticalOffset ?? 0;
   public void ScrollTo(double y) => scroller?.ChangeView(null, y, null, true);
   public void Show(int at) { try { Box.Document.GetRange(at, at).ScrollIntoView(PointOptions.None); } catch { } }
@@ -395,8 +397,11 @@ partial class Draft : Grid {
     var p = new Thickness(Left, 0, Math.Max(0, ActualWidth - Left - Column), foot);
     if (Box.Padding != p) Box.Padding = p;
     paper.Clip = new RectangleGeometry { Rect = new(0, 0, ActualWidth, ActualHeight) }; pencil.Clip = new RectangleGeometry { Rect = new(0, 0, ActualWidth, ActualHeight) };
-    Ruled(); Paint(); Moved?.Invoke();
+    Settle(); if (settling) return; settling = true;
+    // The text box breaks its lines anew only in the layout that follows, and a short text does not change its height by that, so nothing else would tell.
+    DispatcherQueue.Later("Settle", () => { settling = false; if (!Closed && Box.IsLoaded) Settle(); }, true);
   }
+  bool settling; void Settle() { Ruled(); Paint(); Moved?.Invoke(); }
   /// The sheet behind the words, moved along as they scroll.
   void Paint() {
     if (ActualWidth < 1) return; Follow();

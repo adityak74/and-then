@@ -4,6 +4,7 @@ import ATCore
 import ATStore
 import ATStory
 import ATStudio
+import AVFoundation
 import Combine
 import SwiftUI
 
@@ -62,6 +63,25 @@ struct Presence: Equatable { var name: String; var doing: String; var at = Date(
   private(set) var words = 0
   var panels: [Panel] = []
   var notes: [Note] = []
+  var voices: [VoiceNote] = []
+  /// Where each voice note stands in the text, kept right while the writer types.
+  @ObservationIgnored var voiceAt: [String: Int] = [:]
+  var speaking: Speaking?
+  var playing: String?
+  var played = 0.0
+  var openVoice: String?
+  /// The one tag the list is narrowed to.
+  var voiceTag: String?
+  /// Being turned into words; being sorted; those that could not be turned into words.
+  @ObservationIgnored var hearing: Set<String> = []
+  var sorting: Set<String> = []
+  @ObservationIgnored var leavingVoices: Set<String> = []
+  var deaf: Set<String> = []
+  @ObservationIgnored var hearLast: Task<Void, Never>?
+  @ObservationIgnored let recorder = Recorder()
+  @ObservationIgnored var player: AVAudioPlayer?
+  @ObservationIgnored var hearWords: @Sendable (Data, String, [String]) async throws -> String = { try await Hearing.words(in: $0, language: $1, names: $2) }
+  @ObservationIgnored var fileVoice: @Sendable (_ text: String, _ beside: String, _ title: String, _ inUse: [String]) async throws -> [String]
   var pieces: [Piece] = []
   var loadedPieces = false
   var card: CardState?
@@ -133,6 +153,8 @@ struct Presence: Equatable { var name: String; var doing: String; var at = Date(
     prefs = Prefs(); palette = Palette(paper: .office); store = DiskStore(library: library)
     let box = prefs.modelBox
     studio = Studio(settings: { box.get() })
+    let filing = Filing(settings: { box.get() })
+    fileVoice = { try await filing.tags(for: $0, beside: $1, title: $2, inUse: $3) }
     editor = EditorController(paper: prefs.paper, scale: prefs.textScale, face: prefs.face)
     screen = prefs.chosenPaper && prefs.step != .page ? .drawer : .firstRun
     palette.turn(to: prefs.paper)
@@ -184,7 +206,7 @@ struct Presence: Equatable { var name: String; var doing: String; var at = Date(
     watchForUpdates()
   }
   func stop() {
-    flush(); rememberPlace(); endStory()
+    finishVoice(); saveVoices(); flush(); rememberPlace(); endStory()
     lensTask?.cancel(); drawTask?.cancel(); triesTask?.cancel(); reelTask?.cancel()
     server?.stop(); guardian.end()
   }
@@ -209,6 +231,7 @@ struct Presence: Equatable { var name: String; var doing: String; var at = Date(
       editor.load(t, kind: p.kind, caret: caret)
       // A small piece is read at once so nothing jumps; a long one is read in the background.
       if t.utf16.count < 60_000 { let s = AppModel.study(t, p.kind, panels); take(s) } else { study() }
+      openVoices(id)
       withAnimation(Motion.room) { screen = .writing }
       editor.paint(palette.c); marks()
       window?.title = p.title
@@ -222,13 +245,14 @@ struct Presence: Equatable { var name: String; var doing: String; var at = Date(
   @discardableResult func leave() -> Bool {
     guard project != nil else { return true }
     stir(); flush()
+    if speaking != nil { finishVoice() }
     guard rescue() else { return false }
     rememberPlace()
     triesTask?.cancel(); tries = []; if reel == nil { showing = nil }
     closeCard(); lensTask?.cancel(); word = nil; leaving = nil; needs = nil; foot = nil; greeting = nil; edits = 0; savedEdits = 0; askedAt = -1; asking = nil; openNote = nil; pointers = []
     for t in ["study", "quiet", "settled", "pause", "longPause", "whisper", "eyes", "eyesEnd", "word"] { timers[t]?.cancel(); timers[t] = nil }
     drawTask?.cancel(); queue = nil; jobs = []
-    endStory(); project = nil
+    closeVoices(); endStory(); project = nil
     strip.set([])
     return true
   }
@@ -264,10 +288,10 @@ struct Presence: Equatable { var name: String; var doing: String; var at = Date(
       } else { open(try store.create(title: kind.untitled, kind: kind, text: "").id, caret: 0) }
     } catch { say(plain(error)) }
   }
-  /// Never named and never written on: no words now or in its history, no notes, no drawings.
+  /// Never named and never written on: no words now or in its history, no notes, nothing said, no drawings.
   nonisolated static func blank(_ p: Project, in store: DiskStore) -> Bool {
     guard WorkKind.allCases.contains(where: { $0.untitled == p.title }), let t = try? store.text(of: p.id), t.allSatisfy(\.isWhitespace) else { return false }
-    return (try? store.notes(of: p.id).isEmpty && store.panels(of: p.id).isEmpty && store.snapshots(of: p.id).isEmpty) ?? false
+    return (try? store.notes(of: p.id).isEmpty && store.voices(of: p.id).isEmpty && store.panels(of: p.id).isEmpty && store.snapshots(of: p.id).isEmpty) ?? false
   }
   /// A key pressed on the empty library starts the story, and lands in it.
   func beginTyping(_ e: NSEvent) {
@@ -376,6 +400,7 @@ struct Presence: Equatable { var name: String; var doing: String; var at = Date(
     for i in beats.indices where NSMaxRange(beats[i].range) >= r.location { beats[i].range = move(beats[i].range) }
     for i in jobs.indices { jobs[i].range = move(jobs[i].range) }
     for i in touched.indices { touched[i] = move(touched[i]) }
+    for (k, at) in voiceAt where at >= r.location { voiceAt[k] = at >= r.location + old ? at + delta : r.location }
     touch(r, delta)
     if card != nil { card!.range = move(card!.range); if card!.arrived != nil, delta > 0 { card!.typed += delta; if card!.typed >= 40, !cardHovered { closeCard() } } }
     if word != nil { word!.range = move(word!.range); word!.typed += max(0, delta); if word!.typed >= 40, !cardHovered { closeWord() } }
@@ -449,7 +474,7 @@ struct Presence: Equatable { var name: String; var doing: String; var at = Date(
   }
   func take(_ s: Study) {
     chapters = s.chapters; beats = s.beats; matches = s.matches; stale = s.stale; words = s.words
-    restrip(); shine(); marks()
+    followVoices(); restrip(); shine(); marks()
     story?.textChanged(String(editor.text), chapters: s.chapters, beats: s.beats); settleStory(paused: false)
   }
   private func adoptTitle() {
@@ -517,6 +542,8 @@ struct Presence: Equatable { var name: String; var doing: String; var at = Date(
     if leaving != nil { withAnimation(Motion.quick) { leaving = nil }; focusText(); return true }
     if word != nil { closeWord(); return true }
     if card != nil { closeCard(); return true }
+    if speaking != nil { finishVoice(); return true }
+    if openVoice != nil { openVoice = nil; return true }
     if openNote != nil { openNote = nil; return true }
     if editor.scroll.isFindBarVisible { return false }
     if focusMode { setFocus(false); return true }
