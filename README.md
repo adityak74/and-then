@@ -22,6 +22,8 @@
 
 <p align="center"><sub>Recorded in the app. The answers and drawings are real ones from Claude, replayed without the wait: a card usually takes seconds, a fact check or a panel up to a few minutes.</sub></p>
 
+> **New in 0.1.6: [voice notes](#voice-notes).** Say an idea out loud and it sticks beside the line you were on, written down on your own computer and tagged by your assistant. On Mac and Windows.
+
 Most writing tools with AI race you to the end of the paragraph. And Then does the opposite. You write; it reads along. Ask for another point of view, a fact check or a question, and the answer comes on a card that goes away again. Nothing is ever typed into your draft for you.
 
 Beside the text, your story appears as a comic strip, a panel for each passage, captioned with your own words. The last panel is always empty.
@@ -50,7 +52,7 @@ The pictures and shortcuts here are from the Mac. On Windows most shortcuts use 
 
 **The story.** Beside the strip, And Then keeps track of the people, places, events and open questions in what you have written. What the text says, what it only suggests and what is merely possible are kept apart, and two passages that disagree are pointed out. You confirm, correct or dismiss any of it. It reads as you write, using your own model; turn it off under Settings › Writing.
 
-**Voice notes.** Press ⇧⌘R (Ctrl+Shift+R on Windows), say the idea, and press it again. It sticks beside the line you were on: play it, read it, and find it later by its tags. Your computer writes the words down by itself, in English, Spanish, Italian or Portuguese.
+<a id="voice-notes"></a>**Voice notes.** Press ⇧⌘R (Ctrl+Shift+R on Windows), say the idea, and press it again. It sticks beside the line you were on: play it, read it, and find it later by its tags. Your computer writes the words down by itself, in English, Spanish, Italian or Portuguese.
 
 **Five pages.** The app stays quiet and modern; the page can be the one you first wrote on. Choose Word Processor, Exercise Book, Typewriter, Blue Screen or One Bit, and change your mind whenever you like.
 
