@@ -397,8 +397,11 @@ partial class Draft : Grid {
     var p = new Thickness(Left, 0, Math.Max(0, ActualWidth - Left - Column), foot);
     if (Box.Padding != p) Box.Padding = p;
     paper.Clip = new RectangleGeometry { Rect = new(0, 0, ActualWidth, ActualHeight) }; pencil.Clip = new RectangleGeometry { Rect = new(0, 0, ActualWidth, ActualHeight) };
-    Ruled(); Paint(); Moved?.Invoke();
+    Settle(); if (settling) return; settling = true;
+    // The text box breaks its lines anew only in the layout that follows, and a short text does not change its height by that, so nothing else would tell.
+    DispatcherQueue.Later("Settle", () => { settling = false; if (!Closed && Box.IsLoaded) Settle(); }, true);
   }
+  bool settling; void Settle() { Ruled(); Paint(); Moved?.Invoke(); }
   /// The sheet behind the words, moved along as they scroll.
   void Paint() {
     if (ActualWidth < 1) return; Follow();
