@@ -50,7 +50,7 @@ The pictures and shortcuts here are from the Mac. On Windows most shortcuts use 
 
 **The story.** Beside the strip, And Then keeps track of the people, places, events and open questions in what you have written. What the text says, what it only suggests and what is merely possible are kept apart, and two passages that disagree are pointed out. You confirm, correct or dismiss any of it. It reads as you write, using your own model; turn it off under Settings › Writing.
 
-**Voice notes.** Press ⇧⌘R, say the idea, and press it again. It sticks beside the line you were on: play it, read it, and find it later by its tags. Your computer writes the words down by itself, in English, Spanish, Italian or Portuguese. On the Mac for now.
+**Voice notes.** Press ⇧⌘R (Ctrl+Shift+R on Windows), say the idea, and press it again. It sticks beside the line you were on: play it, read it, and find it later by its tags. Your computer writes the words down by itself, in English, Spanish, Italian or Portuguese.
 
 **Five pages.** The app stays quiet and modern; the page can be the one you first wrote on. Choose Word Processor, Exercise Book, Typewriter, Blue Screen or One Bit, and change your mind whenever you like.
 
@@ -130,7 +130,7 @@ There is also a command line tool, and hooks that run your scripts when somethin
 This is an early version. It is good enough to write in, and these parts are not finished:
 
 - **Living Story** is new. It sometimes states as fact something the text only suggests; dismiss it and it stays dismissed.
-- **Windows** is newer than the Mac version. It has no films, voice notes, typewriter sounds, ruler or page turn yet.
+- **Windows** is newer than the Mac version. It has no films, typewriter sounds, ruler or page turn yet.
 - **Models on your computer** are experimental. Tell us which ones work for you, and which do not.
 - **Google Drive** names each piece's folder with a code, not its title. A copy of the app you build yourself asks for your own OAuth client ID, unless you set `ANDTHEN_GOOGLE_CLIENT` and `ANDTHEN_GOOGLE_SECRET` when you run `scripts/bundle.sh`. A synced folder works without any of it.
 - Drawings sometimes get a face or a hand wrong. Draw the panel again.

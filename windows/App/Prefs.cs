@@ -41,6 +41,8 @@ class Prefs {
   public bool StripOn { get => Get("stripOn", true); set => Set("stripOn", value); }
   public bool AutoDraw { get => Get("autoDraw", true); set => Set("autoDraw", value); }
   public bool ReadAlong { get => Get("readAlong", true); set => Set("readAlong", value); }
+  public bool TagVoices { get => Get("tagVoices", true); set => Set("tagVoices", value); }
+  public string VoiceLanguage { get => (string?)o["voiceLanguage"] ?? Core.Now("languages").Text("usual"); set => Set("voiceLanguage", value); }
   public double TextScale { get => Math.Clamp(Get("textScale", 1.0), 0.8, 1.6); set => Set("textScale", Math.Round(Math.Clamp(value, 0.8, 1.6), 1)); }
   public string Face { get => Get("face", ""); set => Set("face", value); }
   public string Side { get => Get("side", "story"); set => Set("side", value); }

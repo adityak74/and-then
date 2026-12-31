@@ -16,13 +16,13 @@ partial class WritingRoom : Grid {
   readonly TextBlock aside = new() { IsHitTestVisible = false, TextWrapping = TextWrapping.Wrap, MaxLines = 2, TextTrimming = TextTrimming.WordEllipsis };
   readonly TextBlock status = new() { HorizontalAlignment = HorizontalAlignment.Center, FontSize = 12 };
   FrameworkElement? card; string? cardFor; readonly List<(string Id, FrameworkElement View)> marks = [];
-  readonly Border statusPill; readonly Strip strip; readonly StoryPanel story; bool left;
+  readonly Border statusPill; readonly Strip strip; readonly StoryPanel story; readonly Stickies stickies; readonly VoiceList voices; bool left;
 
   public WritingRoom(MainWindow w) {
-    this.w = w; m = w.Model; strip = new(m); story = new(m); statusPill = Pill(status);
+    this.w = w; m = w.Model; strip = new(m); story = new(m); stickies = new(m); voices = new(m); statusPill = Pill(status);
     ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) }); ColumnDefinitions.Add(new() { Width = GridLength.Auto });
     Children.Add(page.At(0, 0)); Children.Add(side.At(0, 1));
-    page.Children.Add(m.Draft); page.Children.Add(foot); page.Children.Add(find);
+    page.Children.Add(m.Draft); page.Children.Add(stickies); page.Children.Add(foot); page.Children.Add(find);
     foreach (var e in new[] { needs, bar, last }) foot.Children.Add(e);
     m.Draft.Over.Children.Clear(); m.Draft.Over.Children.Add(aside);
     m.Draft.Moved += Moved; m.Draft.Selected += Selected; m.Draft.Edited += Typed; page.SizeChanged += Sized;
@@ -48,9 +48,12 @@ partial class WritingRoom : Grid {
   public void Show(Part p) {
     if (left) return;
     switch (p) {
-      case Part.Page: Side(); Foot(); Notes(); CardOrWord(true); break;
+      case Part.Page: Side(); Foot(); Notes(); stickies.Show(); CardOrWord(true); break;
       case Part.Card or Part.Word: CardOrWord(false); break;
-      case Part.Bar: Bar(); Needs(); Foot(); break;
+      case Part.Voice: stickies.Show(); if (m.SideShown("voice")) voices.Show(); break;
+      case Part.VoicePlaces: stickies.Place(); break;
+      case Part.Played: stickies.Follow(); voices.Follow(); break;
+      case Part.Bar: Bar(); stickies.Show(); Needs(); Foot(); break;
       case Part.Foot: Foot(); break;
       case Part.Notes: Notes(); break;
       case Part.Side: Side(); break;
@@ -64,7 +67,7 @@ partial class WritingRoom : Grid {
 
   void Selected() { Status(); if (m.SideShown("strip")) strip.Follow(); }
   void Moved() {
-    if (left) return; Place(); Aside(); Status();
+    if (left) return; Place(); Aside(); Status(); stickies.Place();
     foreach (var (id, v) in marks) {
       if (m.Draft.Marks.FirstOrDefault(x => x.Id == id) is not { } k || m.Draft.Where(new(k.Range.At, 0)) is not { } r) { v.Visibility = Visibility.Collapsed; continue; }
       v.Visibility = r.Y > -30 && r.Y < m.Draft.ActualHeight ? Visibility.Visible : Visibility.Collapsed;
@@ -104,9 +107,9 @@ partial class WritingRoom : Grid {
   string? shownBar;
   void Bar() {
     var ready = m.Prefs.Step is Beginning.Done or Beginning.Eyes; var narrow = page.ActualWidth < 700;
-    var what = m.Leaving ? "leaving" : m.Project?.Finished == true && m.Asking == null ? m.FocusMode ? "" : m.Untitled ? "ended, no name" : "ended" : m.FocusMode && m.Asking == null || !ready ? "" : m.Asking ?? (narrow ? "symbols" : "lenses");
-    bar.Opacity = m.Typing && m.Asking == null && !m.Leaving ? 0 : 1; bar.IsHitTestVisible = bar.Opacity > 0; bar.OpacityTransition ??= new();
-    if (what == shownBar) return; shownBar = what; bar.Children.Clear();
+    var what = m.Speaking is { } s ? "speaking " + s.Id : m.Leaving ? "leaving" : m.Project?.Finished == true && m.Asking == null ? m.FocusMode ? "" : m.Untitled ? "ended, no name" : "ended" : m.FocusMode && m.Asking == null || !ready ? "" : m.Asking ?? (narrow ? "symbols" : "lenses");
+    bar.Opacity = m.Typing && m.Asking == null && !m.Leaving && m.Speaking == null ? 0 : 1; bar.IsHitTestVisible = bar.Opacity > 0; bar.OpacityTransition ??= new();
+    if (what == shownBar) return; shownBar = what; bar.Children.Clear(); if (m.Speaking != null) { bar.Children.Add(new SpeakingBar(m)); return; }
     switch (what) {
       case "": return;
       case "leaving": bar.Children.Add(Field("next.field", "And then? Leave a line for next time", m.LeaveLine, "Skip", "Leave It")); return;
@@ -253,11 +256,11 @@ partial class WritingRoom : Grid {
     side.Width = 312;
     if (side.Children.Count == 0) {
       side.RowDefinitions.Clear(); side.RowDefinitions.Add(new() { Height = GridLength.Auto }); side.RowDefinitions.Add(new() { Height = new(1, GridUnitType.Star) });
-      var tabs = new SelectorBar { HorizontalAlignment = HorizontalAlignment.Center }.Id("sides", "Beside the page"); foreach (var (id, t) in new[] { ("story", "Story"), ("strip", "Strip") }) { var i = new SelectorBarItem { Text = t, Tag = id }.Id("side." + id); tabs.Items.Add(i); if (m.Prefs.Side == id) tabs.SelectedItem = i; }
+      var tabs = new SelectorBar { HorizontalAlignment = HorizontalAlignment.Center }.Id("sides", "Beside the page"); foreach (var (id, t) in new[] { ("story", "Story"), ("strip", "Strip"), ("voice", "Voice") }) { var i = new SelectorBarItem { Text = t, Tag = id }.Id("side." + id); tabs.Items.Add(i); if (m.Prefs.Side == id) tabs.SelectedItem = i; }
       tabs.SelectionChanged += (_, _) => { if ((string?)tabs.SelectedItem?.Tag is { } s && s != m.Prefs.Side) m.Show(s); }; side.Children.Add(tabs.At(0));
     }
     if (side.Children[0] is SelectorBar b) foreach (var i in b.Items) if ((string)i.Tag == m.Prefs.Side && b.SelectedItem != i) b.SelectedItem = i;
-    FrameworkElement now = m.Prefs.Side == "strip" ? strip : story; if (side.Children.Count > 1 && side.Children[1] == now) { strip.Dress(); return; }
-    while (side.Children.Count > 1) side.Children.RemoveAt(1); side.Children.Add(now.At(1)); if (now == strip) strip.Dress(); else story.Show();
+    FrameworkElement now = m.Prefs.Side switch { "strip" => strip, "voice" => voices, _ => story }; if (side.Children.Count > 1 && side.Children[1] == now) { strip.Dress(); if (now == voices) voices.Show(); return; }
+    while (side.Children.Count > 1) side.Children.RemoveAt(1); side.Children.Add(now.At(1)); if (now == strip) strip.Dress(); else if (now == voices) voices.Show(); else story.Show();
   }
 }

@@ -14,7 +14,7 @@ extension Core {
   /// Never named and never written on: no words now or in its history, no notes, no drawings.
   func blank(_ p: Project) -> Bool {
     guard WorkKind.allCases.contains(where: { p.title == "Untitled \($0.label)" }), let t = try? store.text(of: p.id), t.allSatisfy(\.isWhitespace) else { return false }
-    return (try? store.notes(of: p.id).isEmpty && store.panels(of: p.id).isEmpty && store.snapshots(of: p.id).isEmpty) ?? false
+    return (try? store.notes(of: p.id).isEmpty && store.voices(of: p.id).isEmpty && store.panels(of: p.id).isEmpty && store.snapshots(of: p.id).isEmpty) ?? false
   }
 
   /// The pieces and their text.
@@ -35,6 +35,9 @@ extension Core {
     "saveText": { c, p in try c.store.saveText(p.string("text"), for: p.string("id")); return true },
     "notes": { c, p in try plain(c.store.notes(of: p.string("id"))) },
     "saveNotes": { c, p in try c.store.saveNotes(p.value("notes"), for: p.string("id")); return true },
+    "voices": { c, p in try plain(c.store.voices(of: p.string("id"))) },
+    "saveVoices": { c, p in try c.store.saveVoices(p.value("voices"), for: p.string("id")); return true },
+    "tidyTags": { _, p in VoiceNote.tidy(try p.string("tags").split(separator: ",").map(String.init)) },
     "panels": { c, p in try plain(c.store.panels(of: p.string("id"))) },
     "savePanels": { c, p in try c.store.savePanels(p.value("panels"), for: p.string("id")); return true },
     "panelFolder": { c, p in path(c.store.panelFolder(of: try p.string("id"))) },

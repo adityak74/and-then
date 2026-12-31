@@ -23,6 +23,11 @@ class Note {
   public string Text { get; set; } = ""; public string? Replacement { get; set; } public string Status { get; set; } = "open"; public double Created { get; set; }
   public string? To { get; set; } public string? ReplyTo { get; set; }
 }
+/// Something said out loud and left beside the page. The recording is a file of its own.
+class VoiceNote {
+  public string Id { get; set; } = ""; public string Quote { get; set; } = ""; public int At { get; set; } public string? Text { get; set; } public List<string>? Tags { get; set; }
+  public double Seconds { get; set; } public string Status { get; set; } = "open"; public double Created { get; set; }
+}
 class Panel {
   public string Id { get; set; } = ""; public string BeatText { get; set; } = ""; public string Style { get; set; } = "midnightInk"; public string Quote { get; set; } = "";
   public string Alt { get; set; } = ""; public string Mood { get; set; } = ""; public string Back { get; set; } = ""; public string Mid { get; set; } = ""; public string Front { get; set; } = "";

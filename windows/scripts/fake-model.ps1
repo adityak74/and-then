@@ -15,6 +15,7 @@ $o = if ($schema.Contains('"back"')) {
 } elseif ($schema.Contains('"working"')) { @{ working = @(@{ text = 'One plain verb lets the habit show before the loss does.'; quote = 'set out two cups' }); questions = @(@{ text = 'What does she do with the second cup?'; quote = 'two cups' }); clashes = @() }
 } elseif ($schema.Contains('"ideas"')) { @{ ideas = @(@{ text = 'The second cup might be for a neighbour.'; quote = 'two cups' }) }
 } elseif ($schema.Contains('"others"')) { @{ person = 'The neighbour'; text = 'Through the wall I could hear it going, that thin complaint, and I thought: she has fallen asleep again, or she is standing there. I had my hand on the door twice.'; others = @('The second cup', 'Her brother') }
+} elseif ($schema.Contains('"tags"')) { @{ tags = @('Kettle', 'plot') }
 } else { $r = @{}; foreach ($k in ($schema | ConvertFrom-Json).required) { $r[$k] = 'Whose cup is the second one?' }; $r }
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 $o | ConvertTo-Json -Depth 8 -Compress

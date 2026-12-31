@@ -19,10 +19,10 @@ Where the Mac code used something only a Mac has, there is a small `#if os(Windo
 
 ## Build it
 
-On Windows 11 with [Swift](https://www.swift.org/install/windows/) 6.4 and the [.NET 10 SDK](https://dotnet.microsoft.com/download):
+On Windows 11 with [Swift](https://www.swift.org/install/windows/) 6.4 the [.NET 10 SDK](https://dotnet.microsoft.com/download) and [Rust](https://rustup.rs):
 
 ```powershell
-./windows/scripts/build.ps1 -Core -App      # then start dist/AndThen/AndThen.exe
+./windows/scripts/build.ps1 -Core -Voice -App      # then start dist/AndThen/AndThen.exe
 ./windows/scripts/build.ps1 -Installer      # also needs Inno Setup 6
 ./windows/scripts/build.ps1 -Test
 ./windows/scripts/drive.ps1                 # uses the app by itself and takes pictures; leave the mouse alone
@@ -66,6 +66,7 @@ Push a tag such as `v1.2.3`. `build.yml` builds both apps with that version and 
 
 - Left out: reels, the paper grain and dither on drawings, the typewriter's roller and sounds, the ruler, the page turn, and the labels of the agent view.
 - The strip is a list that follows the passage you are in. On the Mac it is laid out beside the text.
+- A voice note is recorded through the wave functions (`Recorder.cs`) at 48 kHz, because Windows can only write that or 44.1 kHz as AAC. The words come from the same `andthen-hear` as on the Mac. `ANDTHEN_FAKE_MICROPHONE` names a sound file to hear instead of the microphone, for tests.
 - Quotation marks stay as typed. The Mac makes them curly when its system setting says so.
 - Spelling is Windows' own checker, asked directly (`Speller.cs`). A word it does not know gets a red line and nothing is changed: the text box's own checking also rewrites words, such as British spellings on an American PC. Right-click a word for other spellings. Screen readers are not told about the red lines yet.
 - There is no system dictionary to ask, so Look Up Word has only And Then's own.

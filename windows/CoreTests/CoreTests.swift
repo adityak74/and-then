@@ -52,6 +52,17 @@ import Testing
     _ = try now("saveText", ["id": empty, "text": "Now it is something."])
     #expect(try (now("blank", ["kind": "article"]) as? Object)?["id"] == nil)
   }
+  @Test func voiceNotesPassTheDoor() async throws {
+    let id = try #require((now("create", ["title": "Untitled Script", "kind": "script", "text": ""]) as? Object)?["id"] as? String)
+    #expect(try (now("voices", ["id": id]) as? [Object])?.isEmpty == true)
+    _ = try now("saveVoices", ["id": id, "voices": [["id": "v1", "quote": "", "at": 0, "text": NSNull(), "tags": NSNull(), "seconds": 2.5, "status": "open", "created": 788_000_000.5] as Object]])
+    let v = try #require((now("voices", ["id": id]) as? [Object])?.first)
+    #expect(v["text"] == nil && v["seconds"] as? Double == 2.5 && v["status"] as? String == "open")
+    #expect(try (now("blank", ["kind": "script"]) as? Object)?["id"] as? String != id)      // an idea said out loud is something
+    #expect(try now("tidyTags", ["tags": " Plot, plot,#Fix Later ,"]) as? [String] == ["plot", "fix later"])
+    #expect(try ((now("languages") as? Object)?["all"] as? [Object])?.count == 4)
+    await #expect(throws: (any Error).self) { try await Core.slow["hear"]!(Core.shared, Params(["samples": "/nowhere.f32", "language": "en", "names": [String]()])) }
+  }
   @Test func aFinishedPieceKeepsItsPageAndItsDate() throws {
     var p = try #require(now("create", ["title": "Ended", "kind": "story", "text": "Done."]) as? Object); let id = try #require(p["id"] as? String)
     p["finished"] = true; p["ended"] = 788_000_000.5; p["paper"] = "bluescreen"; _ = try now("save", ["project": p])

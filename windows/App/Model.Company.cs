@@ -41,8 +41,8 @@ partial class Model {
     StoryDo(new { @do = "reload" });
     if (All().FirstOrDefault(x => x.Id == p.Id) is { } fresh) { Project = fresh; StoryDo(new { @do = "project", project = fresh }); }
     try { Panels = Core.Now("panels", new { id = p.Id }).To<List<Panel>>(); Notes = Core.Now("notes", new { id = p.Id }).To<List<Note>>(); } catch (CoreError) { }
-    Marks(); Tell(Part.Title); if (edits != savedEdits) return;
-    var t = (string)Core.Now("text", new { id = p.Id })!; if (t != Draft.Text) { var y = Draft.Scroll; Draft.Load(t, p.IsScreenplay, Draft.Selection.At); Draft.ScrollTo(y); lastDisk = t; Marks(); }
+    VoicesPulled(p.Id); Marks(); Tell(Part.Title); if (edits != savedEdits) return;
+    var t = (string)Core.Now("text", new { id = p.Id })!; if (t != Draft.Text) { var y = Draft.Scroll; Draft.Load(t, p.IsScreenplay, Draft.Selection.At); Draft.ScrollTo(y); lastDisk = t; Voices.ForEach(Place); Marks(); Tell(Part.VoicePlaces); }
     Study();
   }
   public void Restore(Snapshot s, Project p) {
@@ -153,7 +153,7 @@ partial class Model {
   }
   void Arrive(string who, string method) {
     if (method == "look_up_word") return;
-    var doing = method switch { "leave_note" or "propose_edit" => "is leaving a note", "draw_panel" or "set_panel_art" => "is drawing", "reply_to_note" => "is answering", "suggest_for_story" => "has a thought about the story", "use_lens" => "is taking a look", "point_at" => "is pointing", _ => "is reading" };
+    var doing = method switch { "leave_note" or "propose_edit" => "is leaving a note", "tag_voice_note" => "is sorting your voice notes", "draw_panel" or "set_panel_art" => "is drawing", "reply_to_note" => "is answering", "suggest_for_story" => "has a thought about the story", "use_lens" => "is taking a look", "point_at" => "is pointing", _ => "is reading" };
     Stop("presence"); PresenceName = who; Presence = $"{who} {doing}"; Tell(Part.Presence);
   }
   async Task<object?> Handle(string method, JsonObject p, string who, CancellationToken stop) {
@@ -210,6 +210,11 @@ partial class Model {
         Here(); var want = (string?)p["status"]; if (want is not (null or "open" or "accepted" or "dismissed")) throw new CoreError("status must be open, accepted or dismissed.");
         return new { notes = Notes.Where(n => want == null || n.Status == want).Select(n => { var d = new Dictionary<string, string> { ["id"] = n.Id, ["author"] = n.Author, ["kind"] = n.Kind, ["quote"] = n.Quote, ["text"] = n.Text, ["status"] = n.Status, ["created"] = Say.Iso(n.Created) }; if (n.Replacement != null) d["replacement"] = n.Replacement; if (n.To != null) d["to"] = n.To; if (n.ReplyTo != null) d["reply_to"] = n.ReplyTo; return d; }) };
       }
+      case "list_voice_notes": Here(); return new { voice_notes = OpenVoices.Select(v => new { id = v.Id, text = v.Text ?? "", tags = v.Tags ?? [], quote = v.Quote, seconds = v.Seconds, created = Say.Iso(v.Created) }) };
+      case "tag_voice_note": {
+        Here(); var id = Need("voice_id"); var tags = Core.Now("tidyTags", new { tags = Need("tags") }).To<List<string>>(); if (OpenVoices.All(v => v.Id != id)) throw new CoreError("There is no voice note with that id on the open piece. list_voice_notes gives the ids.");
+        if (tags.Count == 0) throw new CoreError("tag_voice_note needs at least one tag."); ChangeVoice(id, null, v => v.Tags = tags); return new { tags };
+      }
       case "point_at": {
         Here(); var r = Only(Need("quote")); var label = Cut(Need("label"), 80); var id = "point-" + Guid.NewGuid();
         foreach (var k in pointers.Where(x => x.Value.Author == who).Select(x => x.Key).ToList()) pointers.Remove(k);
@@ -248,7 +253,7 @@ partial class Model {
   }
   static string Cut(string s, int n) { if (s.Length <= n) return s; if (char.IsHighSurrogate(s[n - 1])) n--; return s[..n]; }
   public static readonly (string Id, string Label)[] Styles = [("midnightInk", "Midnight ink"), ("gouache", "Gouache"), ("saturdayCartoon", "Saturday cartoon"), ("paperTheatre", "Paper theatre"), ("storyboard", "Storyboard pencil"), ("twoInk", "Two-ink print")];
-  static readonly (string Id, string Label, string Keys)[] Controls = [.. Lens.All.Select(l => ("lens." + l.Id, l.Label, "ctrl+" + l.Key.ToLowerInvariant())), ("drawer.open", "All Writing", "ctrl+l"), ("history.open", "History", "ctrl+h"), ("sync.now", "Save and Sync", "ctrl+s"), ("word.lookup", "Look Up Word", "ctrl+d"), ("side.toggle", "Show or hide what is beside the page", "ctrl+\\")];
+  static readonly (string Id, string Label, string Keys)[] Controls = [.. Lens.All.Select(l => ("lens." + l.Id, l.Label, "ctrl+" + l.Key.ToLowerInvariant())), ("drawer.open", "All Writing", "ctrl+l"), ("history.open", "History", "ctrl+h"), ("sync.now", "Save and Sync", "ctrl+s"), ("word.lookup", "Look Up Word", "ctrl+d"), ("voice.record", "Record a voice note", "ctrl+shift+r"), ("side.toggle", "Show or hide what is beside the page", "ctrl+\\")];
 
   /// Copies an agent's picture into the piece as an upright 3:4 PNG, after making sure it really is a picture of a sensible size.
   static async Task BringIn(string path, string to) {

@@ -107,7 +107,7 @@ static class Dialogs {
   }
   public static async Task About(MainWindow w) {
     var v = typeof(Dialogs).Assembly.GetName().Version;
-    await Show(w, new() { Title = "And Then", CloseButtonText = "Close", DefaultButton = ContentDialogButton.Close, Content = new ScrollViewer { Content = Ui.Column(10, Ui.Text($"Version {v?.ToString(3)} for Windows"), Ui.Text("Klee One by Fontworks and Nanum Pen Script by Sandoll are included under the SIL Open Font License 1.1. The dictionary is Open English WordNet, CC BY 4.0, which grew from Princeton WordNet. Windows App SDK and .NET are by Microsoft, and the Swift runtime is by the Swift project; their licences are in the Licences folder beside the program.", quiet: true)) } });
+    await Show(w, new() { Title = "And Then", CloseButtonText = "Close", DefaultButton = ContentDialogButton.Close, Content = new ScrollViewer { Content = Ui.Column(10, Ui.Text($"Version {v?.ToString(3)} for Windows"), Ui.Text("Klee One by Fontworks and Nanum Pen Script by Sandoll are included under the SIL Open Font License 1.1. The dictionary is Open English WordNet, CC BY 4.0, which grew from Princeton WordNet. Voice notes are written down by TinyASR, Apache License 2.0, with Silero VAD, MIT. Windows App SDK and .NET are by Microsoft, and the Swift runtime is by the Swift project; their licences are in the Licences folder beside the program.", quiet: true)) } });
   }
   public static async Task Trash(MainWindow w, Model m) {
     var list = new StackPanel { Spacing = 4 };
