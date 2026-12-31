@@ -165,6 +165,10 @@ enum Fonts {
     }
   }
 
+  /// Faces a Mac may have only after downloading them. Asking for one that is not there makes macOS offer the download and holds the app until it is answered, so they are looked up in the list first.
+  private static let fetched: Set = ["HanziPenSC-W3", "HanziPenTC-W3"]
+  static func onThisMac(_ name: String) -> Bool { (CTFontManagerCopyAvailablePostScriptNames() as? [String])?.contains(name) == true }
+
   private static var cache: [String: NSFont] = [:]
   static func make(_ name: String, _ size: CGFloat) -> NSFont {
     let key = "\(name)|\(size)|\(han.rawValue)"
@@ -177,7 +181,7 @@ enum Fonts {
     let shared = han == .japanese ? ja + sc : han == .chinese ? sc + tc + ja : tc + sc + ja
     let korean = hand ? "NanumPen-Regular" : serif ? "AppleMyungjo" : "AppleSDGothicNeo-Regular"
     let set = ["GeezaPro", serif ? "TimesNewRomanPSMT" : "ArialHebrew", hand ? "KohinoorDevanagari-Light" : "KohinoorDevanagari-Regular"] + shared + [korean, hand ? "Thonburi-Light" : "Thonburi"]
-    let cascade = set.filter { $0 != name && NSFont(name: $0, size: size) != nil }.map { NSFontDescriptor(name: $0, size: 0) }
+    let cascade = set.filter { $0 != name && (!fetched.contains($0) || onThisMac($0)) && NSFont(name: $0, size: size) != nil }.map { NSFontDescriptor(name: $0, size: 0) }
     let f = NSFont(descriptor: base.fontDescriptor.addingAttributes([.cascadeList: cascade]), size: size) ?? base
     cache[key] = f
     return f
