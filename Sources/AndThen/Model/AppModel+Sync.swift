@@ -55,10 +55,11 @@ extension AppModel {
     // The title, notes and panels are taken even while the writer types: what is here is saved already, and an old list would undo the new one.
     if let fresh = try? store.projects().first(where: { $0.id == p.id }) { project = fresh; story?.project = fresh; window?.title = fresh.title }
     panels = (try? store.panels(of: p.id)) ?? panels; notes = (try? store.notes(of: p.id)) ?? notes; marks()
+    if let v = try? store.voices(of: p.id), v != voices { voices = v; voices.forEach(place); for x in openVoices where x.text == nil && hasRecording(x) { hear(x.id, in: p.id) } }
     guard edits == savedEdits else { return }
     saver.sync {}
     guard let t = try? store.text(of: p.id) else { return }
-    if t != editor.text { let y = editor.scroll.contentView.bounds.minY; editor.load(t, kind: p.kind, caret: editor.view.selectedRange().location); editor.scrollTo(y); editor.paint(palette.c); lastDisk = t }
+    if t != editor.text { let y = editor.scroll.contentView.bounds.minY; editor.load(t, kind: p.kind, caret: editor.view.selectedRange().location); editor.scrollTo(y); editor.paint(palette.c); lastDisk = t; voices.forEach(place) }
     study()
   }
 

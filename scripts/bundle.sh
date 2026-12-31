@@ -14,6 +14,9 @@ released=${ANDTHEN_VERSION:+true}
 google_client=${ANDTHEN_GOOGLE_CLIENT:-} google_secret=${ANDTHEN_GOOGLE_SECRET:-}
 [[ $google_client$google_secret == [A-Za-z0-9._-]# ]] || { print -u2 "The Google key has characters it should not have."; exit 1; }
 
+# Voice notes need their own program and models. Without an --arch it is built for this Mac alone.
+archs=(); for (( i = 1; i < $#; i++ )); do [[ ${@[i]} == --arch ]] && archs+=("${@[i+1]}"); done
+scripts/voice.sh $archs
 swift build -c release --scratch-path "$scratch" "$@"
 bin=$(swift build -c release --scratch-path "$scratch" "$@" --show-bin-path)
 
@@ -21,12 +24,13 @@ work=$(mktemp -d "${TMPDIR:-/tmp}/andthen-bundle.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 new="$work/And Then.app"
 mkdir -p "$new/Contents/MacOS" "$new/Contents/Resources" dist
-cp "$bin/AndThen" "$bin/andthen-mcp" "$new/Contents/MacOS/"
+cp "$bin/AndThen" "$bin/andthen-mcp" .build/voice/andthen-hear "$new/Contents/MacOS/"
 swift scripts/icon.swift "$work/AppIcon.iconset"
 iconutil -c icns "$work/AppIcon.iconset" -o "$new/Contents/Resources/AppIcon.icns"
 # Handwriting for Exercise Book. SIL OFL: the licence files must ship with the fonts.
 cp -R Resources/Fonts "$new/Contents/Resources/Fonts"
 cp -R Resources/Words "$new/Contents/Resources/Words"   # offline dictionary, with its notices
+cp -R .build/voice/Voice "$new/Contents/Resources/Voice"   # the speech models, with their licence
 print -n 'APPL????' > "$new/Contents/PkgInfo"
 
 # Apple has no "writing" App Store category; productivity is where writing apps are listed.
@@ -53,6 +57,7 @@ cat > "$new/Contents/Info.plist" <<PLIST
   <key>ATSApplicationFontsPath</key><string>Fonts</string>
   <key>NSPrincipalClass</key><string>NSApplication</string>
   <key>NSHighResolutionCapable</key><true/>
+  <key>NSMicrophoneUsageDescription</key><string>For voice notes. And Then listens only while you record one, and writes it down on this Mac.</string>
   <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
   <key>CFBundleURLTypes</key>
   <array><dict>
@@ -96,6 +101,7 @@ plutil -lint -s "$new/Contents/Info.plist"
 
 xattr -cr "$new"
 codesign --force --sign - --identifier com.andthen.mcp "$new/Contents/MacOS/andthen-mcp"
+codesign --force --sign - --identifier com.andthen.hear "$new/Contents/MacOS/andthen-hear"
 codesign --force --sign - "$new"
 codesign --verify --strict --deep "$new"
 rm -rf "$app"

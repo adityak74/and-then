@@ -20,6 +20,8 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
+      # The speech program and its models, so that voice notes are tested with the real thing.
+      - run: scripts/voice.sh
       # One at a time: the runner has few cores, and tests with time limits starve each other.
       - run: scripts/test.sh --no-parallel
 
@@ -31,6 +33,7 @@ jobs:
       - name: Version from the tag
         if: startsWith(github.ref, 'refs/tags/v')
         run: echo "ANDTHEN_VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+      - run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
       - name: Build for Apple silicon and Intel
         env:
           ANDTHEN_GOOGLE_CLIENT: ${{ secrets.ANDTHEN_GOOGLE_CLIENT }}
@@ -38,7 +41,7 @@ jobs:
         run: scripts/bundle.sh .build --arch arm64 --arch x86_64
       - name: Check both architectures
         run: |
-          for f in AndThen andthen-mcp; do lipo "dist/And Then.app/Contents/MacOS/$f" -verify_arch arm64 x86_64; done
+          for f in AndThen andthen-mcp andthen-hear; do lipo "dist/And Then.app/Contents/MacOS/$f" -verify_arch arm64 x86_64; done
           "dist/And Then.app/Contents/MacOS/andthen-mcp" help
       - run: scripts/dmg.sh
       - uses: actions/upload-artifact@v7

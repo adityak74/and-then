@@ -117,13 +117,13 @@ public final class DriveRemote: RemoteStore, @unchecked Sendable {
     let url = auth.endpoints.upload.appendingPathComponent(target), json = "application/json; charset=UTF-8"
     let fields = "id,name,mimeType,parents,sha256Checksum,createdTime"
     let type = ["md": "text/markdown", "fountain": "text/plain", "json": "application/json", "png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg",
-                "webp": "image/webp", "gif": "image/gif", "heic": "image/heic", "tiff": "image/tiff", "svg": "image/svg+xml"][(path as NSString).pathExtension.lowercased()] ?? "application/octet-stream"
+                "webp": "image/webp", "gif": "image/gif", "heic": "image/heic", "tiff": "image/tiff", "svg": "image/svg+xml", "m4a": "audio/mp4"][(path as NSString).pathExtension.lowercased()] ?? "application/octet-stream"
     let metaData = try JSONSerialization.data(withJSONObject: meta ?? [:])
     let reply: Data
     if data.count > 5_000_000 {
       let start = try await request(method, url, ["uploadType": "resumable", "fields": fields], metaData, json, ["X-Upload-Content-Type": type, "X-Upload-Content-Length": "\(data.count)"])
       guard let place = start.1.value(forHTTPHeaderField: "Location").flatMap({ URL(string: $0) }), place.scheme == url.scheme, place.host == url.host else {
-        throw ATError("Google Drive did not accept a large picture. Try again later.")
+        throw ATError("Google Drive did not accept a large file. Try again later.")
       }
       reply = try await call("PUT", place, [:], data, type)
     } else if meta == nil {

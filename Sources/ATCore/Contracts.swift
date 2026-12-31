@@ -40,6 +40,9 @@ public protocol DraftStore: AnyObject {
   func panelFolder(of id: String) -> URL
   func notes(of id: String) throws -> [Note]
   func saveNotes(_ notes: [Note], for id: String) throws
+  func voices(of id: String) throws -> [VoiceNote]
+  func saveVoices(_ voices: [VoiceNote], for id: String) throws
+  func voiceFolder(of id: String) -> URL
   func snapshots(of id: String) throws -> [Snapshot]                // newest first
   func snapshotText(_ snapshot: Snapshot, of id: String) throws -> String
   func takeSnapshot(of id: String, reason: String) throws
@@ -69,6 +72,7 @@ public struct AgentEvent: Sendable {
   public enum Name: String, CaseIterable, Sendable {
     case projectOpened = "project.opened", textSettled = "text.settled", panelDrawn = "panel.drawn", panelFailed = "panel.failed"
     case lensOpened = "lens.opened", lensResult = "lens.result", noteAdded = "note.added", noteResolved = "note.resolved", reelReady = "reel.ready"
+    case voiceHeard = "voice.heard"      // payload: id, voice_id, text
     case writerAsked = "writer.asked"    // payload: note_id, to ("" for anyone), text, quote
   }
   public var name: Name

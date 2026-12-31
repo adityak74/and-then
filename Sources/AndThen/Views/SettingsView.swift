@@ -15,10 +15,13 @@ struct WritingSettings: View {
       Text("After a pause, draws the passage you are writing while the strip is showing.").font(.callout).foregroundStyle(.secondary)
       Toggle("Keep Track of the Story", isOn: $p.readAlong).onChange(of: p.readAlong) { _, v in model.story?.readsAlong = v }
       Text("After a pause, your assistant reads what is new. People, places and open questions gather in Story.").font(.callout).foregroundStyle(.secondary)
+      Picker("Voice Notes In", selection: $p.voiceLanguage) { ForEach(Hearing.languages, id: \.code) { Text($0.name).tag($0.code) } }
+      Toggle("Tag Voice Notes", isOn: $p.tagVoices)
+      Text("Recordings are written down on this Mac. Your assistant gets the words, to sort them, and never the sound.").font(.callout).foregroundStyle(.secondary)
       if p.paper == .typewriter { Toggle("Key and Bell Sounds", isOn: $p.sounds) }
       Toggle("Look for New Versions", isOn: $p.updates)
       Text("Once a day, asks GitHub whether there is a newer And Then. You have \(AppModel.version). Nothing is installed until you say so.").font(.callout).foregroundStyle(.secondary)
-    }.formStyle(.grouped).onChange(of: p.face) { model.redress() }.onChange(of: p.textScale) { model.redress() }.frame(width: 520, height: 510)
+    }.formStyle(.grouped).onChange(of: p.face) { model.redress() }.onChange(of: p.textScale) { model.redress() }.frame(width: 520, height: 620)
   }
 }
 struct ModelSettingsView: View {

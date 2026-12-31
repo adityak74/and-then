@@ -7,3 +7,4 @@ windows/App/obj/
 .DS_Store
 .claude/worktrees/
 .build-win/
+/voice/target/

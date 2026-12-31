@@ -8,7 +8,7 @@ public struct TrashedPiece: Identifiable, Sendable {
 }
 private extension String { var original: String { String(split(separator: "~").first ?? "") } }
 
-/// The library as plain files: `<id>/project.json`, `draft.md` or `draft.fountain`, `panels/`, `notes.json`, `snapshots/`.
+/// The library as plain files: `<id>/project.json`, `draft.md` or `draft.fountain`, `panels/`, `notes.json`, `voice.json`, `voice/`, `snapshots/`.
 /// The draft is the truth. Everything else can be rebuilt or salvaged around it.
 public final class DiskStore: DraftStore, @unchecked Sendable {
   public let library: URL
@@ -237,10 +237,15 @@ public final class DiskStore: DraftStore, @unchecked Sendable {
   public func notes(of id: String) throws -> [Note] { try locked { try list(folder(id).appendingPathComponent("notes.json")) } }
   public func saveNotes(_ notes: [Note], for id: String) throws { try locked { try writeJSON(notes, folder(id).appendingPathComponent("notes.json")) } }
 
-  /// Exists after this call, so an agent's image can be put straight in.
-  public func panelFolder(of id: String) -> URL {
-    guard let dir = try? folder(id) else { return library.appendingPathComponent(Files.isID(id) ? id : ".invalid").appendingPathComponent("panels", isDirectory: true) }
-    let url = dir.appendingPathComponent("panels", isDirectory: true)
+  public func voices(of id: String) throws -> [VoiceNote] { try locked { try list(folder(id).appendingPathComponent("voice.json")) } }
+  public func saveVoices(_ voices: [VoiceNote], for id: String) throws { try locked { try writeJSON(voices, folder(id).appendingPathComponent("voice.json")) } }
+
+  /// These exist after the call, so a recording or an agent's image can be put straight in.
+  public func voiceFolder(of id: String) -> URL { place("voice", id) }
+  public func panelFolder(of id: String) -> URL { place("panels", id) }
+  private func place(_ name: String, _ id: String) -> URL {
+    guard let dir = try? folder(id) else { return library.appendingPathComponent(Files.isID(id) ? id : ".invalid").appendingPathComponent(name, isDirectory: true) }
+    let url = dir.appendingPathComponent(name, isDirectory: true)
     try? fm.createDirectory(at: url, withIntermediateDirectories: true)
     return url
   }

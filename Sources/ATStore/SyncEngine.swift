@@ -22,20 +22,22 @@ enum SyncPath {
   static func isSyncable(_ path: String) -> Bool {
     let p = path.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
     guard p.count >= 2, p.allSatisfy(Files.isID), p[0].lowercased() != "readable" else { return false }
-    if p.count == 2 { return ["draft.md", "draft.fountain", "notes.json", "story.json", "project.json"].contains(p[1]) }
+    if p.count == 2 { return ["draft.md", "draft.fountain", "notes.json", "voice.json", "story.json", "project.json"].contains(p[1]) }
+    if p.count == 3, p[1] == "voice" { return p[2].lowercased().hasSuffix(".m4a") }
     return p.count == 3 && p[1] == "panels" && (p[2] == "panels.json" || images.contains((p[2] as NSString).pathExtension.lowercased()))
   }
   /// Everything under `root` that travels. Never follows links or looks deeper than a project goes.
   static func all(in root: URL) -> [String] {
     Files.children(root).filter { Files.isID($0) && Files.isFolder(root.appendingPathComponent($0)) }.flatMap { id -> [String] in
-      let dir = root.appendingPathComponent(id), panels = dir.appendingPathComponent("panels")
-      return (Files.children(dir).map { "\(id)/\($0)" } + (Files.isFolder(panels) ? Files.children(panels).map { "\(id)/panels/\($0)" } : [])).filter(isSyncable)
+      let dir = root.appendingPathComponent(id)
+      func inside(_ name: String) -> [String] { let f = dir.appendingPathComponent(name); return Files.isFolder(f) ? Files.children(f).map { "\(id)/\(name)/\($0)" } : [] }
+      return (Files.children(dir).map { "\(id)/\($0)" } + inside("panels") + inside("voice")).filter(isSyncable)
     }
   }
   /// Drafts first and project.json last, so a half-finished sync never shows a title without its text.
   static func order(_ path: String) -> (String, Int, String) {
     let file = path.split(separator: "/").last!
-    let rank = file.hasPrefix("draft.") ? 0 : file == "panels.json" ? 2 : file == "notes.json" || file == "story.json" ? 3 : file == "project.json" ? 4 : 1
+    let rank = file.hasPrefix("draft.") ? 0 : file == "panels.json" ? 2 : file == "notes.json" || file == "voice.json" || file == "story.json" ? 3 : file == "project.json" ? 4 : 1
     return (String(path.split(separator: "/")[0]), rank, path)
   }
   /// The key two spellings share on a disk that ignores case.

@@ -119,6 +119,16 @@ extension AppModel: AgentHost {
         if let r = n.replyTo { d["reply_to"] = r }
         return d
       }]
+    case "list_voice_notes":
+      _ = try here()
+      let f = ISO8601DateFormatter()
+      return ["voice_notes": openVoices.map { ["id": $0.id, "text": $0.text ?? "", "tags": $0.tags ?? [], "quote": $0.quote, "seconds": $0.seconds, "created": f.string(from: $0.created)] as [String: Any] }]
+    case "tag_voice_note":
+      _ = try here(); let id = try text("voice_id"), new = VoiceNote.tidy(try text("tags").split(separator: ",").map(String.init))
+      guard openVoices.contains(where: { $0.id == id }) else { throw ATError("There is no voice note with that id on the open piece. list_voice_notes gives the ids.") }
+      guard !new.isEmpty else { throw ATError("tag_voice_note needs at least one tag.") }
+      changeVoice(id) { $0.tags = new }
+      return ["tags": new]
     case "point_at":
       _ = try here(); let r = try place(try text("quote")), label = String(try text("label").prefix(80)), id = "point-\(UUID().uuidString)"
       let old = pointers.filter { $0.author == who }.map(\.id)

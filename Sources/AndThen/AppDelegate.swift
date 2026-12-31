@@ -78,7 +78,7 @@ import UniformTypeIdentifiers
     if NSApp.isActive { settings?.makeKeyAndOrderFront(nil) } else { settings?.orderFront(nil) }
   }
   @objc func about(_ s: Any?) {
-    let t = NSMutableAttributedString(string: "Klee One by Fontworks and Nanum Pen Script by Sandoll are included under the SIL Open Font License 1.1. The dictionary is Open English WordNet, CC BY 4.0, which grew from Princeton WordNet.", attributes: [.font: NSFont.systemFont(ofSize: 11), .foregroundColor: NSColor.secondaryLabelColor])
+    let t = NSMutableAttributedString(string: "Klee One by Fontworks and Nanum Pen Script by Sandoll are included under the SIL Open Font License 1.1. The dictionary is Open English WordNet, CC BY 4.0, which grew from Princeton WordNet. Voice notes are written down by TinyASR, Apache License 2.0, with Silero VAD, MIT.", attributes: [.font: NSFont.systemFont(ofSize: 11), .foregroundColor: NSColor.secondaryLabelColor])
     NSApp.orderFrontStandardAboutPanel(options: [.credits: t])
   }
   @objc func update(_ s: Any?) { window.makeKeyAndOrderFront(nil); model.lookForUpdate(asked: true) }
@@ -105,6 +105,7 @@ import UniformTypeIdentifiers
   @objc func lens(_ s: NSMenuItem) { guard let l = Lens(rawValue: s.representedObject as? String ?? "") else { return }; if l == .ask { model.startAsking(.question) } else { model.look(l) } }
   @objc func recall(_ s: Any?) { model.recallCard() }
   @objc func note(_ s: Any?) { model.startAsking(.note) }
+  @objc func voice(_ s: Any?) { model.toggleVoice() }
   @objc func strip(_ s: Any?) { model.toggleStrip() }
   @objc func beside(_ s: NSMenuItem) { if let i = InspectorSide(rawValue: s.representedObject as? String ?? "") { model.show(i) } }
   @objc func drawBeat(_ s: Any?) { model.drawBeat(model.caretBeat) }
@@ -127,6 +128,7 @@ import UniformTypeIdentifiers
     case #selector(lens), #selector(lookUp), #selector(note), #selector(drawBeat), #selector(styles), #selector(reel), #selector(history), #selector(find(_:)), #selector(title(_:)), #selector(trash): return writing
     case #selector(finish): i.title = model.project?.finished == true ? "Mark as Unfinished" : "Mark as Finished"; return writing
     case #selector(showTrash): return model.screen != .firstRun && model.showing == nil
+    case #selector(voice): i.title = model.speaking == nil ? "Record a Voice Note" : "Finish the Voice Note"; return writing
     case #selector(recall): return writing && model.lastCard != nil
     case #selector(drawAll): i.title = model.undrawn.isEmpty ? "Draw Everything So Far" : "Draw Everything So Far (\(model.undrawn.count))"; return writing && !model.undrawn.isEmpty
     case #selector(stopDrawing): return model.queue != nil
@@ -167,7 +169,7 @@ import UniformTypeIdentifiers
     let spell = NSMenuItem(title: "Spelling", action: nil, keyEquivalent: ""); spell.submenu = NSMenu()
     spell.submenu!.addItem(sys("Check Now", #selector(NSText.checkSpelling(_:)), ";")); spell.submenu!.addItem(sys("Check While Typing", #selector(NSTextView.toggleContinuousSpellChecking(_:)))); spell.submenu!.addItem(sys("Smart Quotes", #selector(NSTextView.toggleAutomaticQuoteSubstitution(_:))))
     _ = menu("Edit", [sys("Undo", Selector(("undo:")), "z"), sys("Redo", Selector(("redo:")), "z", [.command, .shift]), line(), sys("Cut", #selector(NSText.cut(_:)), "x"), sys("Copy", #selector(NSText.copy(_:)), "c"), sys("Paste", #selector(NSText.paste(_:)), "v"), sys("Delete", #selector(NSText.delete(_:))), sys("Select All", #selector(NSText.selectAll(_:)), "a"), line(), find, spell, item("Look Up Word", #selector(AppDelegate.lookUp), "d", id: "word.lookup")])
-    _ = menu("Look", Lens.allCases.map { l in item(l.menuTitle, #selector(AppDelegate.lens), l.key, id: "lens.\(l.rawValue)", obj: l.rawValue) } + [line(), item("Bring Back Last Card", #selector(AppDelegate.recall), "0"), line(), item("Leave a Note…", #selector(AppDelegate.note), "m", [.command, .shift])])
+    _ = menu("Look", Lens.allCases.map { l in item(l.menuTitle, #selector(AppDelegate.lens), l.key, id: "lens.\(l.rawValue)", obj: l.rawValue) } + [line(), item("Bring Back Last Card", #selector(AppDelegate.recall), "0"), line(), item("Leave a Note…", #selector(AppDelegate.note), "m", [.command, .shift]), item("Record a Voice Note", #selector(AppDelegate.voice), "r", [.command, .shift], id: "voice.record")])
     _ = menu("Strip", [item("Hide Comic Strip", #selector(AppDelegate.strip), "\\", id: "strip.toggle"), line(), item("Draw This Beat", #selector(AppDelegate.drawBeat), "d", [.command, .shift], id: "strip.draw"), item("Draw Everything So Far", #selector(AppDelegate.drawAll)), item("Stop Drawing", #selector(AppDelegate.stopDrawing)), line(), item("Try It in Other Styles…", #selector(AppDelegate.styles)), item("Play This Chapter as a Reel", #selector(AppDelegate.reel), "r", id: "strip.reel")])
     let pages = NSMenuItem(title: "Page", action: nil, keyEquivalent: ""); pages.submenu = NSMenu()
     for p in Paper.offered { pages.submenu!.addItem(item(p.label, #selector(AppDelegate.page), obj: p.rawValue)) }
