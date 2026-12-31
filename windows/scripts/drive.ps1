@@ -61,8 +61,11 @@ function Front { foreach ($w in Windows) { if ($w.Current.NativeWindowHandle) { 
 function Keys([string]$k) { Front; [System.Windows.Forms.SendKeys]::SendWait($k); Start-Sleep -Milliseconds 300 }
 function Focus-Draft { Front; (Find 'draft').SetFocus(); Start-Sleep -Milliseconds 200 }
 function Text-Of($e) { $x = $null; if ($e.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$x)) { $x.Current.Value } elseif ($e.TryGetCurrentPattern([System.Windows.Automation.TextPattern]::Pattern, [ref]$x)) { $x.DocumentRange.GetText(-1) } else { $e.Current.Name } }
-function Drafts { Get-ChildItem -Recurse -File $library -Filter 'draft.*' -ErrorAction SilentlyContinue | Where-Object { $_.FullName -notmatch 'snapshots|[Tt]rash' } | ForEach-Object { [IO.File]::ReadAllText($_.FullName) } }
+# Reads a file without getting in the way of the app, which may be writing it.
+function Read-Shared([string]$path) { $f = [IO.File]::Open($path, 'Open', 'Read', 'ReadWrite, Delete'); try { [IO.StreamReader]::new($f).ReadToEnd() } finally { $f.Dispose() } }
+function Drafts { Get-ChildItem -Recurse -File $library -Filter 'draft.*' -ErrorAction SilentlyContinue | Where-Object { $_.FullName -notmatch 'snapshots|[Tt]rash' } | ForEach-Object { Read-Shared $_.FullName } }
 function Check([bool]$ok, [string]$what) { if ($ok) { "    ok: $what" } else { throw $what } }
+function Until([scriptblock]$test, [string]$what, [int]$seconds = 40) { for ($tick = 0; $tick -lt $seconds * 4; $tick++) { if (& $test) { "    ok: $what"; return }; Start-Sleep -Milliseconds 250 }; throw "Not after $seconds s: $what" }
 function Start-App { $script:p = Start-Process $exe -PassThru }
 function Close-App { if ($script:p -and -not $script:p.HasExited) { foreach ($w in Windows) { $x = $null; if ($w.TryGetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern, [ref]$x)) { $x.Close() } }; if (-not $script:p.WaitForExit(10000)) { $script:p.Kill(); throw 'The app did not close by itself.' } } }
 function Step([string]$name, [scriptblock]$body) {
@@ -96,8 +99,9 @@ Step 'Another point of view' {
   $before = @(Drafts)[0]; Press 'card.keep'; Gone 'card'; Check (@(Drafts)[0] -ceq $before) 'keeping a note leaves the draft as it was'; Shot '08-note-in-margin'
 }
 Step 'Extend, insert and undo' {
-  Focus-Draft; $before = @(Drafts)[0]; Keys '^2'; Find 'card.insert' 40 | Out-Null; Shot '09-extend'; Press 'card.insert'; Start-Sleep 1
-  Check (@(Drafts)[0].Contains('What does the kitchen sound like')) 'inserted by the writer''s own click'; Focus-Draft; Keys '^z'; Start-Sleep 1; Check (@(Drafts)[0] -ceq $before) 'one undo takes it back'
+  Focus-Draft; $before = @(Drafts)[0]; Keys '^2'; Find 'card.insert' 40 | Out-Null; Shot '09-extend'; Press 'card.insert'; $clock = [Diagnostics.Stopwatch]::StartNew()
+  Until { "$(@(Drafts)[0])".Contains('What does the kitchen sound like') } 'inserted by the writer''s own click' 10; "    in the file after $($clock.ElapsedMilliseconds) ms"
+  Focus-Draft; Keys '^z'; $clock.Restart(); Until { "$(@(Drafts)[0])" -ceq $before } 'one undo takes it back' 10; "    in the file after $($clock.ElapsedMilliseconds) ms"
 }
 Step 'Ask, fact check, first reader' {
   Focus-Draft; Keys '^3'; Find 'card.keep' 40 | Out-Null; Shot '10-fact-check'; Keys '{ESC}'; Gone 'card'
@@ -116,7 +120,6 @@ Step 'An agent' {
   Shot '18-agent-notes'
 }
 function Voices-In([string]$folder) { $f = "$folder/voice.json"; if (Test-Path $f) { try { @(Get-Content -Raw $f | ConvertFrom-Json) } catch { } } }
-function Until([scriptblock]$test, [string]$what, [int]$seconds = 40) { for ($tick = 0; $tick -lt $seconds * 4; $tick++) { if (& $test) { "    ok: $what"; return }; Start-Sleep -Milliseconds 250 }; throw "Not after $seconds s: $what" }
 function Marks-At { $all = Windows | ForEach-Object { $_.FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition) } | Where-Object { $_.Current.AutomationId -like 'note.*' }; ($all | ForEach-Object { [math]::Round($_.Current.BoundingRectangle.Y) } | Sort-Object) -join ',' }
 Step 'A voice note' {
   Focus-Draft; Keys '^{HOME}{DOWN}{DOWN}'; $was = @(Drafts)[0]; $script:here = (Get-ChildItem -Recurse -File "$library/Library" -Filter 'draft.md' | Where-Object { [IO.File]::ReadAllText($_.FullName) -ceq $was } | Select-Object -First 1).DirectoryName
